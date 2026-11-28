@@ -180,6 +180,7 @@ function cleanUpMediaAsset(asset: MediaAsset | null) {
 
 export function useEditor() {
   const [background, setBackground] = useState<MediaAsset | null>(null);
+  const [isPlanMode, setIsPlanMode] = useState<boolean>(false);
   const [screens, setScreensRaw] = useState<LedScreenConfig[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -339,10 +340,34 @@ export function useEditor() {
     if (screens.length === 0) {
       logTimingEvent("first_screen_placed");
     }
+    if (!background) {
+      setIsPlanMode(true);
+    }
 
     setScreens((prev) => [...prev, newScreen]);
     setSelectedId(newId);
   }, [background, screens.length, setScreens]);
+
+  const startPlanMode = useCallback(
+    (shapeType: ScreenShapeType = "flat") => {
+      setError(null);
+      setIsPlanMode(true);
+      if (screens.length === 0) {
+        addLedScreen(shapeType);
+      } else if (selectedId) {
+        setScreens((prev) =>
+          prev.map((s) =>
+            s.id === selectedId ? { ...s, geometry: convertScreenGeometry(s.geometry, shapeType) } : s
+          )
+        );
+      }
+    },
+    [addLedScreen, screens.length, selectedId, setScreens]
+  );
+
+  const exitPlanMode = useCallback(() => {
+    setIsPlanMode(false);
+  }, []);
 
   // Rotate screen around its geometric center (supports all 5 models)
   const rotateScreen = useCallback((id: string, deltaAngle: number) => {
@@ -802,9 +827,16 @@ export function useEditor() {
 
       // Clean up previous background
       cleanUpMediaAsset(backgroundRef.current);
+      setIsPlanMode(false);
 
       // Center existing screens or create initial screen
       setScreens((prev) => {
+        if (prev.length > 0) {
+          return prev.map((screen) => ({
+            ...screen,
+            geometry: fitGeometryHandlesInsidePhoto(screen.geometry, media.width, media.height, 0.08),
+          }));
+        }
         if (prev.length === 0) {
           const screenWidth = Math.round(media.width * 0.4);
           const screenHeight = Math.round(screenWidth * (9 / 16));
@@ -848,6 +880,7 @@ export function useEditor() {
   const removeBackground = useCallback(() => {
     cleanUpMediaAsset(backgroundRef.current);
     setBackground(null);
+    setIsPlanMode(false);
     setSelectedId(null);
   }, []);
 
@@ -1141,6 +1174,9 @@ export function useEditor() {
     background,
     // Backward compatibility
     photo: background,
+    isPlanMode,
+    startPlanMode,
+    exitPlanMode,
     screens,
     selectedId,
     selectedScreen,

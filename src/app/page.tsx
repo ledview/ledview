@@ -2,10 +2,12 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { WaitlistForm } from "@/components/home/WaitlistForm";
 import { HeroElevationShowcase, type HeroPresetData } from "@/components/home/HeroElevationShowcase";
-import { InteractiveWallShowcase } from "@/components/home/InteractiveWallShowcase";
+import {
+  LazyDocumentPreviewSlot,
+  LazyInteractiveWallSlot,
+} from "@/components/home/LazyBelowFoldShowcases";
 import { HowItWorksDiagram } from "@/components/drawings/HowItWorksDiagrams";
 import { ShapeDiagramSvg } from "@/components/drawings/ShapeDiagramSvg";
-import { DocumentPreviewTabs } from "@/components/drawings/DocumentPreviewTabs";
 import { computeBuild } from "@/lib/hardware/build";
 import { DEFAULT_CATALOG } from "@/lib/hardware/catalog";
 import { PLANS, type PlanDefinition } from "@/config/plans";
@@ -254,10 +256,18 @@ export default function LandingPage() {
                 >
                   Open the editor
                 </Link>
+                <Link
+                  href="/editor?mode=plan"
+                  prefetch={false}
+                  data-testid="hero-start-plan"
+                  className="min-h-[44px] px-5 py-2.5 rounded-[6px] border border-[#16171A] bg-[#FFFFFF] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:bg-[#ECE7DC] transition-colors"
+                >
+                  Start without a photo
+                </Link>
                 <a
                   href="#calculator"
                   data-testid="hero-try-numbers"
-                  className="min-h-[44px] px-5 py-2.5 rounded-[6px] border border-[#16171A] bg-[#FFFFFF] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:bg-[#ECE7DC] transition-colors"
+                  className="text-[14px] font-medium text-[#9A3D1A] underline underline-offset-4 hover:opacity-80"
                 >
                   Try the numbers
                 </a>
@@ -411,7 +421,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <InteractiveWallShowcase />
+            <LazyInteractiveWallSlot />
           </div>
         </section>
 
@@ -427,7 +437,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <DocumentPreviewTabs />
+            <LazyDocumentPreviewSlot />
           </div>
         </section>
 
@@ -478,16 +488,16 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#FFFFFF]">
-              <div className="px-4 py-3 border-b border-[#DEDAD0] bg-[#F5F2EC] flex flex-wrap items-center justify-between gap-2">
+            <details className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#FFFFFF] group">
+              <summary className="px-4 py-3.5 bg-[#F5F2EC] flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
                 <h3 className="text-[15px] font-semibold text-[#16171A]">
                   Your product data — Starter presets included
                 </h3>
-                <span className="text-[13px] text-[#4A4E55]">
-                  7 starter presets · editable in My Hardware Catalog
+                <span className="text-[13px] font-medium text-[#9A3D1A]">
+                  Inspect 7 starter presets (Typical) ▾
                 </span>
-              </div>
-              <table className="w-full text-left border-collapse text-[14px]">
+              </summary>
+              <table className="w-full text-left border-collapse text-[14px] border-t border-[#DEDAD0]">
                 <thead>
                   <tr className="border-b border-[#DEDAD0] bg-[#FAF8F4] text-[#4A4E55]">
                     <th className="py-2.5 px-4 font-semibold">Product</th>
@@ -521,7 +531,7 @@ export default function LandingPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </details>
           </div>
         </section>
 
@@ -615,6 +625,13 @@ export default function LandingPage() {
                 className="min-h-[44px] px-6 py-2.5 rounded-[6px] bg-[#F5F2EC] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:opacity-90"
               >
                 Open the editor
+              </Link>
+              <Link
+                href="/editor?mode=plan"
+                prefetch={false}
+                className="min-h-[44px] px-6 py-2.5 rounded-[6px] border border-[#DEDAD0] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:bg-white/10"
+              >
+                Start without a photo
               </Link>
               <Link
                 href="/share/demo"

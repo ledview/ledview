@@ -4,6 +4,7 @@ import { stripCostFields } from "@/lib/hardware/distribution";
 import { formatArea, formatDimensionsPair, loadUserSettings } from "@/config/units";
 import { loadDealerProfile } from "@/lib/export/dealerProfile";
 import { renderSceneFrame } from "@/lib/export/exportEngine";
+import { getGeometryShapeType } from "@/lib/perspective";
 
 export interface ShareApprovalRecord {
   decision: "approved" | "changes";
@@ -141,7 +142,7 @@ function generateSecureShareId(): string {
 }
 
 export function createShareLink(
-  background: MediaAsset,
+  background: MediaAsset | null,
   screens: LedScreenConfig[],
   buildSheet: BuildSheet,
   title: string,
@@ -152,9 +153,13 @@ export function createShareLink(
   const dealer = loadDealerProfile();
   const createdMs = Date.now();
   const expiresAt = new Date(createdMs + 30 * 24 * 60 * 60 * 1000).toISOString();
-  const beforeDataUrl = renderVariantToDataUrl(background, screens, "before");
-  const afterDayDataUrl = renderVariantToDataUrl(background, screens, "day");
-  const afterNightDataUrl = renderVariantToDataUrl(background, screens, "night");
+  const shape = screens[0]?.geometry ? getGeometryShapeType(screens[0].geometry) : "flat";
+  const planToken = `plan:${buildSheet.product.id}:${Math.round(buildSheet.size.buildableWidthMm)}:${Math.round(
+    buildSheet.size.buildableHeightMm
+  )}:${shape}`;
+  const beforeDataUrl = background ? renderVariantToDataUrl(background, screens, "before") : planToken;
+  const afterDayDataUrl = background ? renderVariantToDataUrl(background, screens, "day") : planToken;
+  const afterNightDataUrl = background ? renderVariantToDataUrl(background, screens, "night") : planToken;
 
   const rawPayload: SharePayload = {
     id,

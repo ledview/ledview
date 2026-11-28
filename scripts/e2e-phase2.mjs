@@ -65,6 +65,7 @@ function scanSourceForBannedTerms() {
     "src/app/contact/page.tsx",
     "src/components/home/HeroElevationShowcase.tsx",
     "src/components/home/InteractiveWallShowcase.tsx",
+    "src/components/home/LazyBelowFoldShowcases.tsx",
     "src/components/home/WaitlistForm.tsx",
     "src/components/drawings/WallElevationSvg.tsx",
     "src/components/drawings/ShapeDiagramSvg.tsx",
@@ -314,7 +315,9 @@ async function main() {
 
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 3. Test Interactive Wall Calculator ("Try the numbers") + SVG layers
+    // 3. Scroll down to mount & test Interactive Wall Calculator ("Try the numbers") + SVG layers
+    await page.locator("#calculator").scrollIntoViewIfNeeded();
+    await page.getByTestId("calc-width-input").waitFor({ state: "visible", timeout: 8000 });
     await page.getByTestId("calc-width-input").fill("8");
     await page.getByTestId("calc-layer-power").click();
     const powerLayer = await page.getByTestId("calc-wall-elevation").getAttribute("data-layer");
@@ -331,6 +334,8 @@ async function main() {
     console.log("[PASS] Interactive calculator updates SVG, Size/Power/Data layers, and live formulas");
 
     // 4. Test Document Previews tabs ("What your customer receives")
+    await page.locator("#what-you-get").scrollIntoViewIfNeeded();
+    await page.getByTestId("doc-preview-tab-phone").waitFor({ state: "visible", timeout: 8000 });
     await page.getByTestId("doc-preview-tab-phone").click();
     await page.getByTestId("doc-preview-tab-pdf").click();
     await page.getByTestId("doc-preview-tab-desktop").click();
@@ -369,6 +374,7 @@ async function main() {
     }
 
     await browser.close();
+    await new Promise((r) => setTimeout(r, 800));
     await runLighthouse(`${BASE_URL}/`);
 
     console.log("\nALL PHASE 2/3 LANDING SVG, HERO LAYOUT, NO-PHOTO & LIGHTHOUSE CHECKS PASSED!");

@@ -20,7 +20,11 @@ import {
   hexToRgb,
   type DealerProfile,
 } from "./dealerProfile";
-import { drawElevationVectorOnPdf, type ElevationCurveParams } from "./cadElevation";
+import {
+  drawElevationBoxOnPdf,
+  drawElevationVectorOnPdf,
+  type ElevationCurveParams,
+} from "./cadElevation";
 import { drawDataMapPageOnPdf, drawPowerMapPageOnPdf } from "./powerDataMap";
 import { renderSceneFrame, generateExportFileName, downloadBlob } from "./exportEngine";
 
@@ -296,7 +300,24 @@ export function buildPdfProposalBytes(options: PdfProposalOptions): Uint8Array {
     doc.addImage(dayDataUrl, "JPEG", ix, y, drawW, drawH);
     y += drawH + 8;
   } else {
-    y += 4;
+    // Plan mode / no-photo fallback: draw scaled architectural elevation vector schematic cleanly on Page 1
+    const boxH = 68;
+    doc.setFillColor(250, 248, 244);
+    doc.setDrawColor(215, 210, 200);
+    doc.rect(margin, y, contentW, boxH, "FD");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(95, 100, 108);
+    doc.text("Plan elevation drawing (no site photo)", margin + 3, y + 5);
+    drawElevationBoxOnPdf(
+      doc,
+      { buildSheet, screenName, accuracyLabel, curveParams },
+      margin + 4,
+      y + 6,
+      contentW - 8,
+      boxH - 8
+    );
+    y += boxH + 7;
   }
 
   // What you are getting (Customer-friendly summary)

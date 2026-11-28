@@ -13,7 +13,7 @@ const ibmPlexSans = IBM_Plex_Sans({
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400"],
-  display: "swap",
+  display: "optional",
   variable: "--font-ibm-plex-mono",
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
 });

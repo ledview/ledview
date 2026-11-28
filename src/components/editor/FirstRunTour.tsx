@@ -36,7 +36,7 @@ export function FirstRunTour() {
       className="mx-3 mt-3 p-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] space-y-2 text-[13px] text-[var(--text)]"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-[13px]">Quick start (5 steps)</span>
+        <span className="font-semibold text-[13px]">Quick start (4 steps)</span>
         <button
           type="button"
           onClick={dismiss}
@@ -49,11 +49,10 @@ export function FirstRunTour() {
         </button>
       </div>
       <ol className="space-y-1 text-[13px] text-[var(--text-2)] list-decimal list-inside leading-snug">
-        <li>Upload your customer&apos;s site photo on the canvas.</li>
-        <li>Select a screen shape on the left and drag four corners onto the wall.</li>
-        <li>Enter a real width or draw a reference line to set physical scale.</li>
-        <li>Pick a cabinet product on the Quote tab to snap size, power and ports.</li>
-        <li>Click Send to customer or Download PDF to share your mockup.</li>
+        <li>Drop a customer building photo, or click Start without a photo for Plan mode.</li>
+        <li>Select a screen shape on the left and enter real wall dimensions.</li>
+        <li>Pick a cabinet product on the Quote tab to snap size, power circuits and ports.</li>
+        <li>Send a view-only approval link or download a proposal PDF.</li>
       </ol>
     </div>
   );

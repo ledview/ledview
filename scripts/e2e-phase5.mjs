@@ -67,6 +67,46 @@ async function main() {
     });
     const page = await context.newPage();
 
+    // 0. Plan Mode (zero-photo) full end-to-end flow: dimensions, product, SVG layers, PDF & zero-photo Share
+    await page.goto(`${BASE_URL}/editor`, { waitUntil: "networkidle" });
+    await page.getByTestId("start-plan-mode-btn").click();
+    await page.getByTestId("editor-plan-elevation").waitFor({ state: "visible", timeout: 8000 });
+    assert.equal(
+      await page.evaluate(() => document.images.length),
+      0,
+      "Plan mode workspace rendered unexpected raster <img>"
+    );
+    await page.locator("#quote-width-mm").fill("7000");
+    await page.locator("#quote-width-mm").press("Enter");
+    await page.getByTestId("product-picker-btn").click();
+    await page.getByTestId("product-option-typical-outdoor-p4").click();
+    await page.getByTestId("plan-layer-power").click();
+    assert.equal(await page.getByTestId("editor-plan-elevation").getAttribute("data-layer"), "power");
+    await page.getByTestId("plan-layer-data").click();
+    assert.equal(await page.getByTestId("editor-plan-elevation").getAttribute("data-layer"), "data");
+    const planW = Number(await page.getByTestId("editor-plan-elevation").getAttribute("data-width-mm"));
+    assert.ok(planW >= 6700 && planW <= 7700, `Unexpected Plan elevation buildable width: ${planW}`);
+
+    const [planPdfDl] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByTestId("quote-pdf-btn").click(),
+    ]);
+    const planPdfBuf = fs.readFileSync(await planPdfDl.path());
+    assert.ok(planPdfBuf.subarray(0, 5).toString() === "%PDF-", "Plan mode PDF invalid");
+    assert.ok(planPdfBuf.length > 5000, `Plan mode PDF too small: ${planPdfBuf.length}`);
+
+    await page.getByTestId("quote-share-btn").click();
+    const planShareHref = await page.getByTestId("share-created-url").getAttribute("href");
+    assert.ok(planShareHref, "Plan mode share link missing");
+    await page.goto(planShareHref, { waitUntil: "networkidle" });
+    await page.getByTestId("share-elevation-svg").waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(
+      await page.evaluate(() => document.images.length),
+      0,
+      "Plan mode share portal rendered unexpected raster <img>"
+    );
+    console.log(`[PASS] Plan mode (no photo): SVG elevation layers, PDF (${planPdfBuf.length} B), and 0-photo Share verified`);
+
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledview-phase5-"));
     const tmpPng = path.join(tmpDir, "site-backdrop.png");
     const png = new PNG({ width: 1280, height: 720 });

@@ -8,6 +8,11 @@ import { PhotoLayer } from "@/components/editor/PhotoLayer";
 import { LedScreen } from "@/components/editor/LedScreen";
 import { HowItWorksDiagram } from "@/components/drawings/HowItWorksDiagrams";
 import { ShapeDiagramSvg } from "@/components/drawings/ShapeDiagramSvg";
+import { WallElevationSvg, type ElevationLayer } from "@/components/drawings/WallElevationSvg";
+import { getGeometryShapeType } from "@/lib/perspective";
+import { loadCatalog, getProductById } from "@/lib/hardware/catalog";
+import { computeBuild, computeBuildSafe, type LightingEnvironment } from "@/lib/hardware/build";
+import type { ScreenShapeType } from "@/types/editor";
 import { calculateContainedDimensions, getGeometryBounds } from "@/lib/perspective";
 import { WebGL2SceneRenderer } from "@/lib/render/webgl/renderer";
 import { isWebGL2Active } from "@/lib/render/webgl/detect";
@@ -49,6 +54,9 @@ interface CanvasEditorProps {
   onSetTransformMode?: (mode: TransformMode) => void;
   hasActiveVideo?: boolean;
   isUploading: boolean;
+  isPlanMode?: boolean;
+  onStartPlanMode?: (shape?: ScreenShapeType) => void;
+  onExitPlanMode?: () => void;
   isReferenceScaleMode?: boolean;
   onReferenceScaleComplete?: (p1: Point, p2: Point) => void;
   onCancelReferenceScale?: () => void;
@@ -77,6 +85,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onSetTransformMode,
   hasActiveVideo = false,
   isUploading,
+  isPlanMode = false,
+  onStartPlanMode,
+  onExitPlanMode,
   isReferenceScaleMode = false,
   onReferenceScaleComplete,
   onCancelReferenceScale,
@@ -103,6 +114,31 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     height: 0,
   });
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
+  const [planLayer, setPlanLayer] = useState<ElevationLayer>("size");
+
+  const planSelectedScreen = screens.find((s) => s.id === selectedId) || screens[0] || null;
+  const planShape = planSelectedScreen ? getGeometryShapeType(planSelectedScreen.geometry) : "flat";
+  const planBuildSheet = useMemo(() => {
+    if (photo || !isPlanMode || !planSelectedScreen) return null;
+    const product = getProductById(loadCatalog(), planSelectedScreen.productId);
+    const widthMm = planSelectedScreen.physicalSpec?.widthMm ?? 4000;
+    const heightMm = planSelectedScreen.physicalSpec?.heightMm ?? 2250;
+    const res = computeBuildSafe({
+      product,
+      targetWidthMm: widthMm,
+      targetHeightMm: heightMm,
+      shape: planShape,
+      lightingEnv: (planSelectedScreen.lightingEnv as LightingEnvironment) ?? "indoor_windows",
+    });
+    return res.ok
+      ? res.sheet
+      : computeBuild({
+          product,
+          targetWidthMm: 4000,
+          targetHeightMm: 2250,
+          shape: planShape,
+        });
+  }, [photo, isPlanMode, planSelectedScreen, planShape]);
 
   // Dual Zoom & Pan States
   const [zoomLevel, setZoomLevel] = useState<number>(1.0);
@@ -299,7 +335,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   // Push dirty scene updates to WebGL2 renderer (renders strictly on demand using single ViewTransform)
   useEffect(() => {
     const renderer = rendererRef.current;
-    if (!useWebGL2 || !renderer || !photo || !contained) return;
+    const canvas = glCanvasRef.current;
+    if (!useWebGL2 || !renderer || !canvas || !photo || !contained) return;
+    if (canvas.width !== backingSize.width || canvas.height !== backingSize.height) {
+      canvas.width = backingSize.width;
+      canvas.height = backingSize.height;
+    }
     renderer.setState({
       background: photo,
       screens,
@@ -310,7 +351,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       drawBorders: false,
       bloomEnabled: true,
     });
-  }, [useWebGL2, photo, screens, contained, viewTransform, canvasDpr]);
+    renderer.renderNow();
+  }, [useWebGL2, photo, screens, contained, viewTransform, canvasDpr, backingSize.width, backingSize.height]);
 
   // Handle drag and drop files onto the canvas
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -674,8 +716,75 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </div>
         )}
 
-      {/* No Background Upload Placeholder: Hatched drawing-sheet drop zone + step & shape diagrams */}
-      {!photo && (
+      {/* No Background Upload Placeholder OR Plan Mode Workspace (no photo) */}
+      {!photo && isPlanMode && planBuildSheet ? (
+        <div
+          data-testid="plan-mode-workspace"
+          className="flex flex-col w-full h-full p-4 gap-3 overflow-y-auto"
+        >
+          {/* Plan Mode Action & Layer Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-[4px] bg-[var(--accent)]/20 border border-[var(--accent)] text-[13px] font-medium text-[var(--accent)]">
+                Plan mode · No photo
+              </span>
+              <div className="inline-flex rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-0.5 gap-0.5" role="tablist" aria-label="Plan elevation layer">
+                {(["size", "power", "data"] as const).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    role="tab"
+                    aria-selected={planLayer === l}
+                    data-testid={`plan-layer-${l}`}
+                    onClick={() => setPlanLayer(l)}
+                    className={`min-h-[34px] px-3 rounded-[5px] text-[13px] font-medium capitalize cursor-pointer ${
+                      planLayer === l
+                        ? "bg-[var(--accent)] text-[var(--accent-ink)] font-semibold"
+                        : "text-[var(--text-2)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                data-testid="plan-upload-photo-btn"
+                className="min-h-[38px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] hover:border-[var(--accent)] text-[13px] font-medium text-[var(--text)] cursor-pointer"
+              >
+                Add site photo
+              </button>
+              {onExitPlanMode && (
+                <button
+                  type="button"
+                  onClick={onExitPlanMode}
+                  className="min-h-[38px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] text-[13px] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  Close plan
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Centered True-to-Scale Vector Elevation */}
+          <div className="flex-1 min-h-0 flex items-center justify-center p-2">
+            <div className="w-full max-w-4xl border border-[var(--edge)] rounded-[6px] overflow-hidden bg-[#16181E]">
+              <WallElevationSvg
+                buildSheet={planBuildSheet}
+                shape={planShape}
+                layer={planLayer}
+                theme="dark"
+                drawingCode="LV-PLAN"
+                svgTestId="editor-plan-elevation"
+              />
+            </div>
+          </div>
+        </div>
+      ) : !photo && (
         <div className="flex flex-col items-center justify-center p-5 max-w-3xl w-full text-center overflow-y-auto max-h-full">
           <div className="w-full rounded-[6px] border-2 border-dashed border-[var(--edge)] bg-[var(--panel)] p-6 space-y-5">
             <div className="flex flex-col items-center">
@@ -686,12 +795,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 Drop the site photo here, or choose a file
               </h3>
               <p className="text-[13px] text-[var(--text-2)] max-w-lg">
-                Upload your customer&apos;s site photo (JPG, PNG, WebP) or video clip to place a true-to-scale LED wall on their building.
+                Upload your customer&apos;s site photo (JPG, PNG, WebP) or video clip—or start cleanly in Plan mode with zero photo.
               </p>
             </div>
 
-            {/* Primary Upload CTA */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {/* Primary Upload + Start Without a Photo CTAs */}
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 data-testid="upload-photo-btn"
@@ -701,13 +810,25 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               >
                 {isUploading ? "Uploading..." : "Choose site photo"}
               </button>
+
+              {onStartPlanMode && (
+                <button
+                  type="button"
+                  data-testid="start-plan-mode-btn"
+                  disabled={isUploading}
+                  onClick={() => onStartPlanMode("flat")}
+                  className="min-h-[42px] px-5 rounded-[6px] border border-[var(--accent)] bg-[var(--raised)] hover:opacity-90 text-[var(--accent)] text-[13px] font-sans font-semibold transition-colors duration-150 cursor-pointer"
+                >
+                  Start without a photo
+                </button>
+              )}
             </div>
 
             {/* 3 Numbered Step Diagrams */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-left">
               {([
-                { step: 1 as const, title: "1. Site photo", desc: "Drop a building or stage photo" },
-                { step: 2 as const, title: "2. Corners & size", desc: "Place 4 corners & set real width" },
+                { step: 1 as const, title: "1. Photo or Plan", desc: "Drop a photo or start without one" },
+                { step: 2 as const, title: "2. Corners & size", desc: "Pick shape & enter real width" },
                 { step: 3 as const, title: "3. Quote & share", desc: "Generate PDF & client link" },
               ]).map((s) => (
                 <div
@@ -729,10 +850,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               ))}
             </div>
 
-            {/* 5 Supported Wall Geometries */}
+            {/* 5 Supported Wall Geometries (clickable to open Plan mode) */}
             <div className="pt-1 border-t border-[var(--edge)]">
               <div className="text-[13px] font-sans text-[var(--text-2)] mb-2 text-left">
-                Supported wall shapes after loading your photo:
+                Or start Plan mode directly on a wall shape:
               </div>
               <div className="grid grid-cols-5 gap-2">
                 {([
@@ -742,15 +863,17 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   { shape: "l-shape" as const, label: "Corner (90°)" },
                   { shape: "custom" as const, label: "Custom shape" },
                 ]).map((item) => (
-                  <div
+                  <button
                     key={item.shape}
-                    className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-2 flex flex-col items-center gap-1.5"
+                    type="button"
+                    onClick={() => onStartPlanMode?.(item.shape)}
+                    className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] hover:border-[var(--accent)] p-2 flex flex-col items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <ShapeDiagramSvg shape={item.shape} variant="dark" compact />
                     <span className="text-[13px] font-sans text-[var(--text)] leading-tight">
                       {item.label}
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -808,10 +931,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             onDragMove={(e) => {
               if (useWebGL2 && e.target === e.target.getStage()) {
                 rendererRef.current?.setViewportTransform(
-                  contained.scale * zoomLevel,
+                  viewTransform.viewScale,
                   { x: e.target.x(), y: e.target.y() },
-                  contained.width,
-                  contained.height
+                  viewTransform.viewportW,
+                  viewTransform.viewportH
                 );
               }
             }}

@@ -235,14 +235,15 @@ export function buildElevationDxf(options: ElevationDrawOptions): string {
 /**
  * Renders the scaled cabinet elevation drawing cleanly using native PDF vectors.
  */
-export function drawElevationVectorOnPdf(
+export function drawElevationBoxOnPdf(
   doc: jsPDF,
   options: ElevationDrawOptions,
-  margin = 14
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
 ): void {
-  const { buildSheet, screenName, accuracyLabel, curveParams } = options;
-  const pageW = 210;
-  const contentW = pageW - margin * 2;
+  const { buildSheet, curveParams } = options;
   const cols = buildSheet.size.cols;
   const rows = buildSheet.size.rows;
   const cabW = buildSheet.product.cabinetMm.w;
@@ -250,33 +251,16 @@ export function drawElevationVectorOnPdf(
   const totalW = buildSheet.size.buildableWidthMm;
   const totalH = buildSheet.size.buildableHeightMm;
 
-  doc.setFillColor(22, 23, 26);
-  doc.rect(0, 0, pageW, 20, "F");
-  doc.setTextColor(245, 242, 236);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.text("TO-SCALE CABINET ELEVATION DRAWING", margin, 13);
-
-  doc.setTextColor(22, 23, 26);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text(`${screenName} — ${cols} cols × ${rows} rows (${buildSheet.size.cabinetCount} cabinets)`, margin, 29);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(74, 78, 85);
-  const sub = curveParams
-    ? `${buildSheet.product.name} | ${curveParams.direction} R=${(curveParams.radiusMm / 1000).toFixed(2)}m | Sagitta ${Math.round(curveParams.sagittaMm)}mm | Cab angle ${curveParams.anglePerCabinetDeg.toFixed(1)} deg`
-    : `${buildSheet.product.name} | Cabinet ${cabW}x${cabH} mm | Planar elevation`;
-  doc.text(sub, margin, 35);
-
-  const availW = contentW - 16;
-  const availH = 145;
+  const padX = 12;
+  const padTop = 9;
+  const padBottom = 6;
+  const availW = Math.max(20, boxW - padX * 2);
+  const availH = Math.max(18, boxH - padTop - padBottom);
   const scaleMmToPt = Math.min(availW / Math.max(1, totalW), availH / Math.max(1, totalH));
   const drawW = totalW * scaleMmToPt;
   const drawH = totalH * scaleMmToPt;
-  const ox = margin + (availW - drawW) / 2;
-  const oy = 50;
+  const ox = boxX + (boxW - drawW) / 2;
+  const oy = boxY + padTop + (availH - drawH) / 2;
 
   const activeSet = new Map<string, number>();
   buildSheet.powerMap.cabinetPowerMap.forEach((c) => {
@@ -315,23 +299,68 @@ export function drawElevationVectorOnPdf(
 
   // Width callout top
   doc.setLineWidth(0.3);
-  doc.line(ox, oy - 5, ox + drawW, oy - 5);
-  doc.line(ox, oy - 7, ox, oy - 2);
-  doc.line(ox + drawW, oy - 7, ox + drawW, oy - 2);
-  doc.setFontSize(8.5);
+  doc.line(ox, oy - 4, ox + drawW, oy - 4);
+  doc.line(ox, oy - 6, ox, oy - 1.5);
+  doc.line(ox + drawW, oy - 6, ox + drawW, oy - 1.5);
+  doc.setFontSize(8);
   doc.setTextColor(22, 23, 26);
-  doc.text(`${Math.round(totalW).toLocaleString()} mm (${cols} × ${cabW} mm)`, ox + drawW / 2, oy - 7, {
+  const arcNote = curveParams ? ` (${curveParams.direction} R=${(curveParams.radiusMm / 1000).toFixed(1)}m)` : "";
+  doc.text(`${Math.round(totalW).toLocaleString()} mm (${cols} × ${cabW} mm)${arcNote}`, ox + drawW / 2, oy - 5.5, {
     align: "center",
   });
 
   // Height callout right
-  doc.line(ox + drawW + 5, oy, ox + drawW + 5, oy + drawH);
-  doc.line(ox + drawW + 2, oy, ox + drawW + 7, oy);
-  doc.line(ox + drawW + 2, oy + drawH, ox + drawW + 7, oy + drawH);
-  doc.text(`${Math.round(totalH).toLocaleString()} mm`, ox + drawW + 8, oy + drawH / 2, {
+  doc.line(ox + drawW + 4, oy, ox + drawW + 4, oy + drawH);
+  doc.line(ox + drawW + 1.5, oy, ox + drawW + 6.5, oy);
+  doc.line(ox + drawW + 1.5, oy + drawH, ox + drawW + 6.5, oy + drawH);
+  doc.text(`${Math.round(totalH).toLocaleString()} mm`, ox + drawW + 7.5, oy + drawH / 2, {
     angle: 90,
     align: "center",
   });
+}
+
+export function drawElevationVectorOnPdf(
+  doc: jsPDF,
+  options: ElevationDrawOptions,
+  margin = 14
+): void {
+  const { buildSheet, screenName, accuracyLabel, curveParams } = options;
+  const pageW = 210;
+  const contentW = pageW - margin * 2;
+  const cols = buildSheet.size.cols;
+  const rows = buildSheet.size.rows;
+  const cabW = buildSheet.product.cabinetMm.w;
+  const cabH = buildSheet.product.cabinetMm.h;
+  const totalW = buildSheet.size.buildableWidthMm;
+  const totalH = buildSheet.size.buildableHeightMm;
+
+  doc.setFillColor(22, 23, 26);
+  doc.rect(0, 0, pageW, 20, "F");
+  doc.setTextColor(245, 242, 236);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text("TO-SCALE CABINET ELEVATION DRAWING", margin, 13);
+
+  doc.setTextColor(22, 23, 26);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(`${screenName} — ${cols} cols × ${rows} rows (${buildSheet.size.cabinetCount} cabinets)`, margin, 29);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(74, 78, 85);
+  const sub = curveParams
+    ? `${buildSheet.product.name} | ${curveParams.direction} R=${(curveParams.radiusMm / 1000).toFixed(2)}m | Sagitta ${Math.round(curveParams.sagittaMm)}mm | Cab angle ${curveParams.anglePerCabinetDeg.toFixed(1)} deg`
+    : `${buildSheet.product.name} | Cabinet ${cabW}x${cabH} mm | Planar elevation`;
+  doc.text(sub, margin, 35);
+
+  const availW = contentW - 16;
+  const availH = 145;
+  const scaleMmToPt = Math.min(availW / Math.max(1, totalW), availH / Math.max(1, totalH));
+  const drawH = totalH * scaleMmToPt;
+  const oy = 50;
+
+  drawElevationBoxOnPdf(doc, options, margin, 41, availW, availH + 14);
 
   const infoY = oy + drawH + 16;
   doc.setFontSize(8);

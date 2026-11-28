@@ -42,6 +42,9 @@ const CanvasEditor = dynamic(
 export default function EditorPage() {
   const {
     background,
+    isPlanMode,
+    startPlanMode,
+    exitPlanMode,
     screens,
     selectedId,
     isUploading,
@@ -164,24 +167,25 @@ export default function EditorPage() {
     didInitQueryRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const model = params.get("model");
+    const mode = params.get("mode");
 
-    if (model && screens.length === 0) {
+    if ((mode === "plan" || model) && screens.length === 0) {
       if (model === "column_wrap") {
-        addLedScreen("cylindrical");
+        startPlanMode("cylindrical");
       } else if (model === "corner_90") {
-        addLedScreen("l-shape");
+        startPlanMode("l-shape");
       } else if (model === "curved_stage") {
-        addLedScreen("curved");
+        startPlanMode("curved");
       } else if (model === "custom_poly") {
-        addLedScreen("custom");
+        startPlanMode("custom");
       } else if (model === "multi_screen") {
-        addLedScreen("flat");
+        startPlanMode("flat");
         setTimeout(() => addLedScreen("curved"), 60);
-      } else if (model === "flat_wall") {
-        addLedScreen("flat");
+      } else {
+        startPlanMode("flat");
       }
     }
-  }, [screens.length, addLedScreen]);
+  }, [screens.length, addLedScreen, startPlanMode]);
 
   const handleReferenceScaleComplete = (p1: Point, p2: Point) => {
     const mmPerPx = computeMmPerPixelFromReference(p1, p2, refScaleConfig.lengthMm);
@@ -230,7 +234,8 @@ export default function EditorPage() {
       ((activeScreen.scaleSource && activeScreen.scaleSource !== "none") ||
         (activeScreen.physicalSpec?.widthMm && activeScreen.scaleBadge))
   );
-  const currentWorkflowStep: EditorWorkflowStep = !background
+  const hasWorkspace = Boolean(background) || isPlanMode;
+  const currentWorkflowStep: EditorWorkflowStep = !hasWorkspace
     ? 1
     : screens.length === 0
     ? 2
@@ -327,7 +332,7 @@ export default function EditorPage() {
         {/* 4-Step Guided Top Workflow Bar */}
         <StepGuideBar
           currentStep={currentWorkflowStep}
-          hasBackground={Boolean(background)}
+          hasBackground={hasWorkspace}
           hasScreen={screens.length > 0}
           hasRealSize={hasRealSize}
           onPrimaryAction={handleWorkflowStepAction}
@@ -489,6 +494,9 @@ export default function EditorPage() {
           onSetTransformMode={setTransformMode}
           hasActiveVideo={hasActiveVideo}
           isUploading={isUploading}
+          isPlanMode={isPlanMode}
+          onStartPlanMode={startPlanMode}
+          onExitPlanMode={exitPlanMode}
           isReferenceScaleMode={refScaleConfig.active}
           onReferenceScaleComplete={handleReferenceScaleComplete}
           onCancelReferenceScale={() => setRefScaleConfig((p) => ({ ...p, active: false }))}
@@ -528,6 +536,8 @@ export default function EditorPage() {
           onRemoveCustomPoint={removeCustomPoint}
           onApplyCustomPreset={applyCustomPreset}
           isUploading={isUploading}
+          isPlanMode={isPlanMode}
+          onStartPlanMode={() => startPlanMode("flat")}
           isReferenceScaleMode={refScaleConfig.active}
           onStartReferenceScale={(lengthMm, label) =>
             setRefScaleConfig({ active: true, lengthMm, label })
@@ -596,7 +606,7 @@ export default function EditorPage() {
             </div>
             <ol className="space-y-2 text-[var(--text-2)] list-decimal pl-5 leading-relaxed">
               <li>
-                <strong className="text-[var(--text)]">Upload or try a sample photo</strong> on the center canvas.
+                <strong className="text-[var(--text)]">Upload a site photo</strong> or click Start without a photo on the center canvas.
               </li>
               <li>
                 <strong className="text-[var(--text)]">Pick a screen shape</strong> and drag the corners onto the wall.

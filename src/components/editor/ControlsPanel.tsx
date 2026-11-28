@@ -127,6 +127,8 @@ interface ControlsPanelProps {
   onRemoveCustomPoint?: (id: string) => void;
   onApplyCustomPreset?: (id: string, preset: "triangle" | "quad" | "chevron" | "hexagon") => void;
   isUploading: boolean;
+  isPlanMode?: boolean;
+  onStartPlanMode?: () => void;
   onStartReferenceScale?: (refLengthMm: number, refLabel: string) => void;
   isReferenceScaleMode?: boolean;
   onChecklistAction?: (action: "scale" | "product" | "grid" | "share") => void;
@@ -166,6 +168,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   onRemoveCustomPoint,
   onApplyCustomPreset,
   isUploading,
+  isPlanMode = false,
+  onStartPlanMode,
   onStartReferenceScale,
   isReferenceScaleMode = false,
   onChecklistAction,
@@ -494,13 +498,13 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   };
 
   const handleExportPdf = async () => {
-    if (!photo || !selectedScreen) return;
+    if ((!photo && !isPlanMode) || !selectedScreen) return;
     try {
       setPdfExporting(true);
       const { exportPdfProposal } = await import("@/lib/export/pdfProposal");
       await exportPdfProposal({
         template: pdfTemplate,
-        background: photo,
+        background: photo ?? undefined,
         screens,
         buildSheet,
         screenName: selectedScreen.name,
@@ -619,7 +623,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   };
 
   const handleCreateShare = async () => {
-    if (!photo || !selectedScreen) return;
+    if ((!photo && !isPlanMode) || !selectedScreen) return;
     const { createShareLink, syncShareToServer } = await import("@/lib/share/shareStorage");
     const payload = createShareLink(
       photo,
@@ -697,11 +701,18 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   };
 
   const accuracyStatus = useMemo(() => {
+    if (!photo && isPlanMode && selectedScreen) {
+      return {
+        tone: "ok" as const,
+        label: "Plan elevation (no photo)",
+        why: "Working in architectural Plan mode without a site photo. Upload a building photo anytime to align corners onto a facade.",
+      };
+    }
     if (!reliability) {
       return {
         tone: "neutral" as const,
         label: "Photo accuracy: Place a screen",
-        why: "Add a building photo and place a screen shape to check corner alignment and scale.",
+        why: "Add a building photo or start in Plan mode and place a screen shape to check specs and scale.",
       };
     }
     if (reliability.scaleSource === "none") {
@@ -729,7 +740,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
         ? `${CORNER_HUMAN_NAMES[worst.key] ?? worst.key} may be off by about ${Math.max(1, Math.round(worst.errPx))} px. Drag corners onto true building edges, or open Advanced to improve photo accuracy.`
         : "Screen perspective looks skewed against the photo. Adjust the four corner handles or open Advanced to improve photo accuracy.",
     };
-  }, [reliability]);
+  }, [reliability, photo, isPlanMode, selectedScreen]);
 
   return (
     <aside
@@ -891,11 +902,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
       {/* TAB BODY */}
       <div className="p-3.5 space-y-4 flex-1">
-        {!photo ? (
+        {!photo && !isPlanMode ? (
           <div className="p-4 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] space-y-3 text-[13px]">
             <p className="font-semibold text-[var(--text)]">Next step: Add a building photo</p>
             <p className="text-[var(--text-2)] leading-snug">
-              Drop a customer building photo onto the center workspace or upload a file to begin sizing and quoting.
+              Drop a customer building photo onto the workspace, upload a file, or start in Plan mode without a photo.
             </p>
             <button
               type="button"
@@ -906,6 +917,15 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               <Upload className="size-4" strokeWidth={1.5} />
               <span>Upload photo</span>
             </button>
+            {onStartPlanMode && (
+              <button
+                type="button"
+                onClick={onStartPlanMode}
+                className="w-full min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--panel)] hover:border-[var(--accent)] text-[var(--text)] text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>Start without a photo</span>
+              </button>
+            )}
           </div>
         ) : screens.length === 0 || !selectedScreen || !bounds ? (
           <div className="p-4 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] space-y-3 text-[13px]">
@@ -924,6 +944,26 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           </div>
         ) : activeTab === "quote" ? (
           <div className="space-y-4">
+            {!photo && isPlanMode && (
+              <div
+                data-testid="plan-mode-banner"
+                className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 flex items-center justify-between gap-2 text-[13px]"
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold text-[var(--accent)] block">Plan mode (no photo)</span>
+                  <span className="text-[var(--text-2)] leading-snug block">
+                    Live specs &amp; elevation drawing.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => bgFileInputRef.current?.click()}
+                  className="min-h-[36px] px-2.5 rounded-[6px] border border-[var(--edge)] bg-[var(--panel)] hover:border-[var(--accent)] text-[var(--text)] text-[13px] font-medium shrink-0 cursor-pointer"
+                >
+                  Add photo
+                </button>
+              </div>
+            )}
             {/* QUOTE ORDER 1: SIZE (Large Input + Set real size) */}
             <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1955,7 +1995,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={!photo || pdfExporting}
+                  disabled={(!photo && !isPlanMode) || pdfExporting}
                   onClick={handleExportPdf}
                   data-testid="quote-pdf-btn"
                   className="min-h-[42px] px-2 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] disabled:opacity-40 text-[13px] font-medium text-[var(--text)] flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1965,7 +2005,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={!photo}
+                  disabled={!photo && !isPlanMode}
                   onClick={handleCreateShare}
                   data-testid="quote-share-btn"
                   className="min-h-[42px] px-2 rounded-[6px] bg-[var(--accent)] hover:opacity-90 disabled:opacity-40 text-[var(--accent-ink)] text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
