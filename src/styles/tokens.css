@@ -1,0 +1,85 @@
+/* LedView v1.0 Design Tokens — Single Source of Truth */
+
+:root {
+  /* Light surfaces (Landing, Share, Print/PDF) */
+  --paper: #F5F2EC;
+  --surface: #FFFFFF;
+  --ink: #16181B;
+  --ink-2: #5B6068;
+  --line: #DDD8CE;
+  --accent: #C2410C;
+  --accent-ink: #FFFFFF;
+  --ok: #2F7D4F;
+  --warn: #9A6700;
+  --bad: #B42318;
+
+  /* Dark editor defaults referenced explicitly when scoped */
+  --bg: #16171A;
+  --panel: #1D1F22;
+  --raised: #26282C;
+  --edge: #34373C;
+  --text: #ECE9E3;
+  --text-2: #A3A6A0;
+
+  /* Geometry, Motion & Elevation Rules */
+  --space-unit: 8px;
+  --radius: 6px;
+  --border-width: 1px;
+  --tap-min: 40px;
+  --shadow-dropdown: 0 4px 12px rgba(22, 24, 27, 0.10);
+  --transition-ui: 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* Semantic bindings (Light default) */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-ink);
+  --secondary: #ECE8DF;
+  --secondary-foreground: var(--ink);
+  --muted: #ECE8DF;
+  --muted-foreground: var(--ink-2);
+  --accent-bg: var(--accent);
+  --accent-foreground: var(--accent-ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--accent);
+}
+
+.editor-theme,
+.dark {
+  --bg: #16171A;
+  --panel: #1D1F22;
+  --raised: #26282C;
+  --edge: #34373C;
+  --text: #ECE9E3;
+  --text-2: #A3A6A0;
+  --accent: #F0A03C;
+  --accent-ink: #1A1306;
+  --ok: #6CBF8A;
+  --warn: #E3B341;
+  --bad: #EF7B6E;
+
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --popover: var(--panel);
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-ink);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--text);
+  --muted: var(--raised);
+  --muted-foreground: var(--text-2);
+  --accent-bg: var(--accent);
+  --accent-foreground: var(--accent-ink);
+  --destructive: var(--bad);
+  --border: var(--edge);
+  --input: var(--edge);
+  --ring: var(--accent);
+}

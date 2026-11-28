@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { getShareById, type SharePayload } from "@/lib/share/shareStorage";
 import { Sun, Moon, MoveHorizontal, ShieldAlert } from "lucide-react";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export default function ShareViewPage() {
   const [share, setShare] = useState<SharePayload | null>(null);
@@ -28,16 +29,16 @@ export default function ShareViewPage() {
 
   if (notFound) {
     return (
-      <div className="min-h-screen bg-[#F4F3EF] text-[#111214] flex flex-col items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-white border border-stone-200 rounded-lg p-8 text-center shadow-sm">
-          <ShieldAlert className="size-8 text-[#0B7285] mx-auto mb-3" />
-          <h1 className="text-lg font-bold mb-1">Share link not found</h1>
-          <p className="text-sm text-stone-600 mb-5">
+      <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col items-center justify-center p-6 font-sans text-[17px]">
+        <div className="max-w-md w-full bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-8 text-center">
+          <ShieldAlert className="size-8 text-[var(--accent)] mx-auto mb-3" strokeWidth={1.5} />
+          <h1 className="text-xl font-semibold mb-2">Share link not found</h1>
+          <p className="text-[15px] text-[var(--ink-2)] mb-6">
             This LedView mockup link may have expired or been cleared from this browser.
           </p>
           <Link
             href="/"
-            className="inline-block px-4 py-2 rounded bg-[#111214] text-white text-xs font-semibold"
+            className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-[6px] bg-[var(--ink)] text-[var(--paper)] text-[14px] font-medium hover:opacity-90"
           >
             Back to LedView
           </Link>
@@ -48,7 +49,7 @@ export default function ShareViewPage() {
 
   if (!share) {
     return (
-      <div className="min-h-screen bg-[#F4F3EF] text-[#111214] flex items-center justify-center font-mono text-xs">
+      <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex items-center justify-center font-sans text-[15px]">
         Loading proposal view...
       </div>
     );
@@ -56,11 +57,11 @@ export default function ShareViewPage() {
 
   if (share.revoked) {
     return (
-      <div className="min-h-screen bg-[#F4F3EF] text-[#111214] flex flex-col items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-white border border-stone-200 rounded-lg p-8 text-center shadow-sm">
-          <ShieldAlert className="size-8 text-rose-600 mx-auto mb-3" />
-          <h1 className="text-lg font-bold mb-1">Link Revoked</h1>
-          <p className="text-sm text-stone-600">
+      <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col items-center justify-center p-6 font-sans text-[17px]">
+        <div className="max-w-md w-full bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-8 text-center">
+          <ShieldAlert className="size-8 text-[var(--bad)] mx-auto mb-3" strokeWidth={1.5} />
+          <h1 className="text-xl font-semibold mb-2">Link Revoked</h1>
+          <p className="text-[15px] text-[var(--ink-2)]">
             This customer preview link has been revoked by the dealer.
           </p>
         </div>
@@ -71,46 +72,44 @@ export default function ShareViewPage() {
   const afterSrc = timeOfDay === "day" ? share.afterDayDataUrl : share.afterNightDataUrl;
 
   return (
-    <div className="min-h-screen bg-[#F4F3EF] text-[#111214] font-sans">
+    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] font-sans text-[17px]">
       {/* Top Bar */}
-      <header className="border-b border-stone-300 bg-white px-6 py-3 flex items-center justify-between">
+      <header className="border-b border-[var(--line)] bg-[var(--surface)] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-mono uppercase tracking-widest text-[#0B7285] font-semibold block">
+          <span className="text-[13px] font-medium uppercase tracking-wider text-[var(--accent)] block">
             LedView Client Preview · View Only
           </span>
-          <h1 className="text-base font-bold text-[#111214]">{share.title}</h1>
+          <h1 className="text-xl font-semibold text-[var(--ink)]">{share.title}</h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {share.scaleBadge && (
-            <span className="text-[11px] font-mono bg-[#F4F3EF] border border-stone-300 px-2.5 py-1 rounded text-stone-700">
-              {share.scaleBadge}
-            </span>
+            <StatusBadge tone="neutral" label={share.scaleBadge} />
           )}
 
-          <div className="inline-flex rounded border border-stone-300 bg-[#F4F3EF] p-0.5">
+          <div className="inline-flex rounded-[6px] border border-[var(--line)] bg-[var(--paper)] p-1 gap-1">
             <button
               type="button"
               onClick={() => setTimeOfDay("day")}
-              className={`px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-[6px] text-[14px] font-medium flex items-center gap-1.5 transition-colors duration-150 ${
                 timeOfDay === "day"
-                  ? "bg-[#111214] text-white"
-                  : "text-stone-600 hover:text-[#111214]"
+                  ? "bg-[var(--ink)] text-[var(--paper)]"
+                  : "text-[var(--ink-2)] hover:text-[var(--ink)]"
               }`}
             >
-              <Sun className="size-3.5" />
+              <Sun className="size-4" strokeWidth={1.5} />
               <span>Day</span>
             </button>
             <button
               type="button"
               onClick={() => setTimeOfDay("night")}
-              className={`px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-[6px] text-[14px] font-medium flex items-center gap-1.5 transition-colors duration-150 ${
                 timeOfDay === "night"
-                  ? "bg-[#0B7285] text-white"
-                  : "text-stone-600 hover:text-[#111214]"
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "text-[var(--ink-2)] hover:text-[var(--ink)]"
               }`}
             >
-              <Moon className="size-3.5" />
+              <Moon className="size-4" strokeWidth={1.5} />
               <span>Night</span>
             </button>
           </div>
@@ -119,8 +118,8 @@ export default function ShareViewPage() {
 
       <main className="max-w-5xl mx-auto p-6 space-y-6">
         {/* Before / After Interactive Comparison */}
-        <section className="bg-white border border-stone-300 rounded-lg overflow-hidden shadow-sm">
-          <div className="relative w-full aspect-video bg-stone-900 select-none overflow-hidden">
+        <section className="bg-[var(--surface)] border border-[var(--line)] rounded-[6px] overflow-hidden">
+          <div className="relative w-full aspect-video bg-[var(--ink)] select-none overflow-hidden">
             {/* After image (full) */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -143,19 +142,19 @@ export default function ShareViewPage() {
 
             {/* Divider line */}
             <div
-              className="absolute top-0 bottom-0 w-0.5 bg-white shadow pointer-events-none"
+              className="absolute top-0 bottom-0 w-px bg-[var(--surface)] pointer-events-none"
               style={{ left: `${sliderPct}%` }}
             >
-              <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-full bg-[#111214] text-white border-2 border-white flex items-center justify-center shadow-lg">
-                <MoveHorizontal className="size-4" />
+              <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-[6px] bg-[var(--ink)] text-[var(--surface)] border border-[var(--surface)] flex items-center justify-center">
+                <MoveHorizontal className="size-4" strokeWidth={1.5} />
               </div>
             </div>
 
             {/* Labels */}
-            <span className="absolute top-3 left-3 bg-[#111214]/80 text-white text-[10px] font-mono uppercase px-2 py-0.5 rounded">
+            <span className="absolute top-3 left-3 bg-[var(--ink)] text-[var(--surface)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
               Before
             </span>
-            <span className="absolute top-3 right-3 bg-[#0B7285]/90 text-white text-[10px] font-mono uppercase px-2 py-0.5 rounded">
+            <span className="absolute top-3 right-3 bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
               After ({timeOfDay})
             </span>
 
@@ -173,19 +172,17 @@ export default function ShareViewPage() {
         </section>
 
         {/* Buildable Specification Table (No prices) */}
-        <section className="bg-white border border-stone-300 rounded-lg p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#111214]">
+        <section className="bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-[15px] font-semibold uppercase tracking-wider text-[var(--ink)]">
               Buildable Hardware Specification
             </h2>
             {share.specs.isTypical && (
-              <span className="text-[11px] font-mono text-stone-500">
-                Typical spec — confirm with supplier datasheet
-              </span>
+              <StatusBadge tone="warn" label="Typical spec" detail="— confirm with supplier datasheet" />
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[14px]">
             {[
               ["Selected Product", share.specs.productName],
               ["Buildable Size", share.specs.buildableSize],
@@ -199,10 +196,10 @@ export default function ShareViewPage() {
             ].map(([label, val]) => (
               <div
                 key={label}
-                className="flex items-center justify-between gap-4 border-b border-stone-200 py-2"
+                className="flex items-center justify-between gap-4 border-b border-[var(--line)] py-2.5"
               >
-                <span className="text-stone-600 font-medium">{label}</span>
-                <span className="font-mono text-right text-[#111214] font-semibold">
+                <span className="text-[var(--ink-2)] font-medium">{label}</span>
+                <span className="spec-num text-right text-[var(--ink)] font-semibold">
                   {val}
                 </span>
               </div>

@@ -433,13 +433,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative flex-1 h-full w-full bg-[#121013] flex items-center justify-center overflow-hidden transition-colors select-none ${
-        isDragOver ? "bg-[#1c191d] ring-2 ring-inset ring-[#38e1ff]" : ""
+      className={`relative flex-1 h-full w-full bg-[var(--bg)] flex items-center justify-center overflow-hidden transition-colors duration-150 select-none ${
+        isDragOver ? "bg-[var(--panel)] ring-2 ring-inset ring-[var(--accent)]" : ""
       }`}
-      style={{
-        backgroundImage:
-          "radial-gradient(ellipse at 15% 15%, rgba(255, 110, 180, 0.04), transparent 60%)",
-      }}
     >
       <input
         ref={fileInputRef}
@@ -451,14 +447,14 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
       {/* Floating Glass Tool Dock (Top-Center) */}
       {photo && (
-        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-[#1c191d]/90 backdrop-blur-md px-2 py-1 rounded-full border border-[#2d2830] shadow-2xl text-[10px] font-mono text-[#f3eee9]">
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-[var(--panel)]/90 px-2 py-1 rounded-[6px] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)]">
           <button
             type="button"
             onClick={() => onSetTransformMode?.("move")}
-            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-1 rounded-[6px] flex items-center gap-1.5 transition-colors ${
               transformMode === "move"
-                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
-                : "text-[#8c8681] hover:text-white"
+                ? "bg-[var(--accent)] text-[var(--accent-ink)] font-bold"
+                : "text-[var(--text-2)] hover:text-white"
             }`}
             title="Move & Drag Handle Mode (Shortcut: T)"
           >
@@ -469,10 +465,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           <button
             type="button"
             onClick={() => onSetTransformMode?.("rotate")}
-            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-1 rounded-[6px] flex items-center gap-1.5 transition-colors ${
               transformMode === "rotate"
-                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
-                : "text-[#8c8681] hover:text-white"
+                ? "bg-[var(--accent)] text-[var(--accent-ink)] font-bold"
+                : "text-[var(--text-2)] hover:text-white"
             }`}
             title="Rotate Mode (Shortcut: R)"
           >
@@ -483,10 +479,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           <button
             type="button"
             onClick={() => onSetTransformMode?.("scale")}
-            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-1 rounded-[6px] flex items-center gap-1.5 transition-colors ${
               transformMode === "scale"
-                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
-                : "text-[#8c8681] hover:text-white"
+                ? "bg-[var(--accent)] text-[var(--accent-ink)] font-bold"
+                : "text-[var(--text-2)] hover:text-white"
             }`}
             title="Scale Mode (Shortcut: S)"
           >
@@ -494,24 +490,24 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             <span>Scale</span>
           </button>
 
-          <div className="h-3 w-px bg-[#2d2830] mx-1" />
+          <div className="h-3 w-px bg-[var(--edge)] mx-1" />
 
           {/* Zoom controls */}
           <button
             type="button"
             onClick={() => setZoomLevel((z) => Math.max(0.4, Number((z * 0.85).toFixed(2))))}
-            className="p-1 rounded-full hover:bg-[#252227] text-[#8c8681] hover:text-white"
+            className="p-1 rounded-[6px] hover:bg-[var(--raised)] text-[var(--text-2)] hover:text-white"
             title="Zoom Out"
           >
             <ZoomOut className="size-3" />
           </button>
-          <span className="w-10 text-center font-bold text-[#f3eee9]">
+          <span className="w-10 text-center font-bold text-[var(--text)]">
             {Math.round(zoomLevel * 100)}%
           </span>
           <button
             type="button"
             onClick={() => setZoomLevel((z) => Math.min(3.5, Number((z * 1.15).toFixed(2))))}
-            className="p-1 rounded-full hover:bg-[#252227] text-[#8c8681] hover:text-white"
+            className="p-1 rounded-[6px] hover:bg-[var(--raised)] text-[var(--text-2)] hover:text-white"
             title="Zoom In"
           >
             <ZoomIn className="size-3" />
@@ -522,7 +518,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               setZoomLevel(1.0);
               setPanOffset({ x: 0, y: 0 });
             }}
-            className="px-2 py-0.5 rounded-full hover:bg-[#252227] text-[9px] text-[#38e1ff] flex items-center gap-1"
+            className="px-2 py-0.5 rounded-[6px] hover:bg-[var(--raised)] text-[12px] text-[var(--accent)] flex items-center gap-1"
             title="Reset Pan & Zoom"
           >
             <RotateCcw className="size-2.5" />
@@ -533,8 +529,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
       {/* Reference Line Scale Instruction Banner */}
       {photo && isReferenceScaleMode && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-[#1c191d]/95 border border-[#ffab3d] px-4 py-2 rounded-full shadow-2xl text-xs font-mono text-[#f3eee9]">
-          <span className="size-2 rounded-full bg-[#ffab3d] animate-pulse" />
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-[var(--panel)]/95 border border-[var(--accent)] px-4 py-2 rounded-[6px] text-[13px] font-sans text-[var(--text)]">
+          <span className="size-2 rounded-[6px] bg-[var(--accent)] " />
           <span>
             {!refStart
               ? "Click start point of a known object (e.g., door frame, car, person)"
@@ -547,7 +543,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               setRefHover(null);
               onCancelReferenceScale?.();
             }}
-            className="px-2 py-0.5 rounded bg-[#252227] text-[10px] text-[#ff6a2b] hover:bg-[#322c37]"
+            className="px-2 py-0.5 rounded bg-[var(--raised)] text-[12px] text-[var(--accent)] hover:bg-[var(--raised)]"
           >
             Cancel
           </button>
@@ -557,15 +553,15 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       {/* No Background Upload Placeholder: 3-step card + Sample Photo */}
       {!photo && (
         <div className="flex flex-col items-center justify-center p-6 max-w-lg w-full text-center">
-          <div className="w-full rounded-xl border border-[#2d2830] bg-[#1c191d]/90 p-6 shadow-2xl">
-            <div className="size-12 rounded-xl bg-[#121013] border border-[#2d2830] flex items-center justify-center mb-3 text-[#38e1ff] mx-auto">
+          <div className="w-full rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/90 p-6">
+            <div className="size-12 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] flex items-center justify-center mb-3 text-[var(--accent)] mx-auto">
               <UploadCloud className="size-6" />
             </div>
 
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#f3eee9] mb-1 font-mono">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[var(--text)] mb-1 font-sans">
               Photo to Buildable Quote in 3 Steps
             </h3>
-            <p className="text-[11px] text-[#8c8681] mb-4">
+            <p className="text-[12px] text-[var(--text-2)] mb-4">
               Drop a site photo or start immediately with a sample architectural photo.
             </p>
 
@@ -578,12 +574,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               ].map((s) => (
                 <div
                   key={s.step}
-                  className="rounded-lg border border-[#2d2830] bg-[#121013] p-2.5"
+                  className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-2.5"
                 >
-                  <div className="text-[10.5px] font-mono font-bold text-[#38e1ff]">
+                  <div className="text-[12px] font-sans font-bold text-[var(--accent)]">
                     {s.step}
                   </div>
-                  <div className="text-[10px] text-[#8c8681] mt-0.5 leading-snug">
+                  <div className="text-[12px] text-[var(--text-2)] mt-0.5 leading-snug">
                     {s.desc}
                   </div>
                 </div>
@@ -595,7 +591,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 type="button"
                 disabled={isUploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 rounded-full bg-[#38e1ff] hover:bg-[#38e1ff]/90 text-[#121013] text-xs font-mono font-bold uppercase tracking-wider shadow-[0_0_14px_rgba(56,225,255,0.25)] transition-all hover:scale-105"
+                className="px-4 py-2 rounded-[6px] bg-[var(--accent)] hover:opacity-90 text-[var(--accent-ink)] text-[13px] font-sans font-bold uppercase tracking-wider transition-colors duration-150"
               >
                 {isUploading ? "Uploading..." : "Upload Site Photo"}
               </button>
@@ -607,7 +603,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   onClick={() =>
                     onLoadSamplePhoto("/api/fixture-photo?name=auditorium-stage.jpg", "auditorium-stage.jpg")
                   }
-                  className="px-4 py-2 rounded-full border border-[#38e1ff]/50 bg-[#121013] hover:bg-[#252227] text-[#38e1ff] text-xs font-mono font-bold uppercase tracking-wider transition-colors"
+                  className="px-4 py-2 rounded-[6px] border border-[var(--accent)]/50 bg-[var(--bg)] hover:bg-[var(--raised)] text-[var(--accent)] text-[13px] font-sans font-bold uppercase tracking-wider transition-colors"
                 >
                   Try Sample Photo
                 </button>
@@ -616,7 +612,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
             {onLoadSamplePhoto && (
               <div className="mt-4">
-                <div className="text-[10px] font-mono text-[#8c8681] mb-2">
+                <div className="text-[12px] font-sans text-[var(--text-2)] mb-2">
                   Or start with a real sample site photo:
                 </div>
                 <div className="grid grid-cols-3 gap-2.5 text-left">
@@ -646,7 +642,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                       disabled={isUploading}
                       data-testid={`sample-thumb-${s.file}`}
                       onClick={() => onLoadSamplePhoto(s.url, s.file)}
-                      className="group rounded-lg border border-[#2d2830] hover:border-[#38e1ff] bg-[#121013] overflow-hidden text-left transition-colors"
+                      className="group rounded-[6px] border border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] overflow-hidden text-left transition-colors"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -654,7 +650,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         alt={s.label}
                         className="w-full h-16 object-cover"
                       />
-                      <div className="px-2 py-1 text-[10px] font-mono text-[#d4cfc9] group-hover:text-white truncate">
+                      <div className="px-2 py-1 text-[12px] font-sans text-[var(--text)] group-hover:text-white truncate">
                         {s.label}
                       </div>
                     </button>
@@ -663,7 +659,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-center gap-3 mt-4 text-[10px] text-[#544e57] font-mono">
+            <div className="flex items-center justify-center gap-3 mt-4 text-[12px] text-[var(--text-2)] font-sans">
               <span className="flex items-center gap-1">
                 <ImageIcon className="size-2.5" /> JPG / PNG / WebP
               </span>
@@ -679,7 +675,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       {/* Responsive WebGL2 Renderer + Transparent Konva Handles/UI Overlay */}
       {photo && contained && (
         <div
-          className={`relative shadow-2xl shadow-black border border-[#2d2830] rounded-sm overflow-hidden ${
+          className={`relative border border-[var(--edge)] rounded-[6px] overflow-hidden ${
             isReferenceScaleMode ? "cursor-crosshair" : ""
           }`}
           style={{
@@ -797,7 +793,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               <Layer listening={false}>
                 <Line
                   points={[refStart.x, refStart.y, refHover.x, refHover.y]}
-                  stroke="#ffab3d"
+                  stroke="var(--accent)"
                   strokeWidth={3 / (contained.scale * zoomLevel)}
                   dash={[8 / (contained.scale * zoomLevel), 4 / (contained.scale * zoomLevel)]}
                 />
@@ -805,13 +801,13 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   x={refStart.x}
                   y={refStart.y}
                   radius={5 / (contained.scale * zoomLevel)}
-                  fill="#ffab3d"
+                  fill="var(--accent)"
                 />
                 <Circle
                   x={refHover.x}
                   y={refHover.y}
                   radius={5 / (contained.scale * zoomLevel)}
-                  fill="#ffab3d"
+                  fill="var(--accent)"
                 />
                 <Text
                   x={(refStart.x + refHover.x) / 2}
@@ -820,7 +816,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   fontSize={12 / (contained.scale * zoomLevel)}
                   fontFamily="monospace"
                   fontStyle="bold"
-                  fill="#ffab3d"
+                  fill="var(--accent)"
                 />
               </Layer>
             )}
@@ -837,7 +833,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         points={m.points.flatMap((p) => [p.x, p.y])}
                         closed={true}
                         fill="rgba(255, 106, 43, 0.16)"
-                        stroke="#ff6a2b"
+                        stroke="var(--accent)"
                         strokeWidth={1.5 / (contained.scale * zoomLevel)}
                         dash={[5 / (contained.scale * zoomLevel), 3 / (contained.scale * zoomLevel)]}
                       />
@@ -850,7 +846,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         ...(occlusionHover ? [occlusionHover.x, occlusionHover.y] : []),
                       ]}
                       closed={false}
-                      stroke="#38e1ff"
+                      stroke="var(--accent)"
                       strokeWidth={2 / (contained.scale * zoomLevel)}
                       dash={[6 / (contained.scale * zoomLevel), 4 / (contained.scale * zoomLevel)]}
                     />
@@ -860,8 +856,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         x={pt.x}
                         y={pt.y}
                         radius={(idx === 0 ? 6 : 4) / (contained.scale * zoomLevel)}
-                        fill={idx === 0 ? "#ffab3d" : "#38e1ff"}
-                        stroke="#121013"
+                        fill={idx === 0 ? "var(--accent)" : "var(--accent)"}
+                        stroke="var(--bg)"
                         strokeWidth={1 / (contained.scale * zoomLevel)}
                       />
                     ))}
@@ -877,7 +873,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   const p1 = lensPoints[startIdx];
                   const p2 = lensPoints[startIdx + 1] ?? (lensPoints.length - 1 === startIdx ? lensHover : null);
                   if (!p1 || !p2) return null;
-                  const color = startIdx < 4 ? "#38e1ff" : "#ffab3d";
+                  const color = startIdx < 4 ? "var(--accent)" : "var(--accent)";
                   return (
                     <Line
                       key={startIdx}
@@ -893,8 +889,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                     x={pt.x}
                     y={pt.y}
                     radius={4.5 / (contained.scale * zoomLevel)}
-                    fill={idx < 4 ? "#38e1ff" : "#ffab3d"}
-                    stroke="#121013"
+                    fill={idx < 4 ? "var(--accent)" : "var(--accent)"}
+                    stroke="var(--bg)"
                     strokeWidth={1 / (contained.scale * zoomLevel)}
                   />
                 ))}
@@ -903,9 +899,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </Stage>
 
           {isLensCalibMode && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#1c191d]/95 border border-[#ffab3d]/60 px-3 py-1.5 rounded-full text-[11px] font-mono text-[#f3eee9] shadow-xl">
-              <span className="text-[#ffab3d] font-bold">Lens Calibration</span>
-              <span className="text-[#8c8681]">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[var(--panel)]/95 border border-[var(--accent)]/60 px-3 py-1.5 rounded-[6px] text-[12px] font-sans text-[var(--text)]">
+              <span className="text-[var(--accent)] font-bold">Lens Calibration</span>
+              <span className="text-[var(--text-2)]">
                 {lensPoints.length < 4
                   ? `Draw 2 parallel edges Pair A (${Math.floor(lensPoints.length / 2)}/2)`
                   : `Draw 2 orthogonal parallel edges Pair B (${Math.floor((lensPoints.length - 4) / 2)}/2)`}
@@ -917,7 +913,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   setLensHover(null);
                   onCancelLensCalib?.();
                 }}
-                className="px-2 py-0.5 rounded bg-[#2d2830] text-[#f3eee9] hover:bg-[#3d3741]"
+                className="px-2 py-0.5 rounded bg-[var(--edge)] text-[var(--text)] hover:bg-[var(--edge)]"
               >
                 Cancel
               </button>
@@ -925,9 +921,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           )}
 
           {isOcclusionMode && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#1c191d]/95 border border-[#38e1ff]/60 px-3 py-1.5 rounded-full text-[11px] font-mono text-[#f3eee9] shadow-xl">
-              <span className="text-[#38e1ff] font-bold">Hide behind object</span>
-              <span className="text-[#8c8681]">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[var(--panel)]/95 border border-[var(--accent)]/60 px-3 py-1.5 rounded-[6px] text-[12px] font-sans text-[var(--text)]">
+              <span className="text-[var(--accent)] font-bold">Hide behind object</span>
+              <span className="text-[var(--text-2)]">
                 {occlusionDraft.length} pts · Click to add, click start or Finish
               </span>
               {occlusionDraft.length >= 3 && (
@@ -938,7 +934,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                     setOcclusionDraft([]);
                     setOcclusionHover(null);
                   }}
-                  className="px-2 py-0.5 rounded bg-[#38e1ff] text-[#121013] font-bold hover:opacity-90"
+                  className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] font-bold hover:opacity-90"
                 >
                   Finish
                 </button>
@@ -950,7 +946,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   setOcclusionHover(null);
                   onCancelOcclusionMode?.();
                 }}
-                className="px-2 py-0.5 rounded bg-[#2d2830] text-[#f3eee9] hover:bg-[#3d3741]"
+                className="px-2 py-0.5 rounded bg-[var(--edge)] text-[var(--text)] hover:bg-[var(--edge)]"
               >
                 Cancel
               </button>
@@ -961,7 +957,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
       {/* Motion Backdrop indicator when video is active */}
       {photo && hasActiveVideo && (
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1c191d]/90 backdrop-blur-md border border-[#38e1ff]/40 text-[10px] text-[#38e1ff] font-mono shadow-lg">
+        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--panel)]/90 border border-[var(--accent)]/40 text-[12px] text-[var(--accent)] font-sans">
           <Play className="size-2.5 fill-current" />
           <span>Motion Backdrop (60fps)</span>
         </div>
@@ -970,7 +966,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       {/* Canvas Bottom-Right Hint */}
       {photo && (
         <div className="absolute bottom-3 right-4 z-10 select-none pointer-events-none">
-          <span className="text-[9px] font-mono text-[#8c8681] bg-[#1c191d]/90 backdrop-blur-md px-2 py-0.5 rounded border border-[#2d2830]">
+          <span className="text-[12px] font-sans text-[var(--text-2)] bg-[var(--panel)]/90 px-2 py-0.5 rounded border border-[var(--edge)]">
             Scroll to zoom • Space+Drag to pan • T/R/S to switch mode
           </span>
         </div>

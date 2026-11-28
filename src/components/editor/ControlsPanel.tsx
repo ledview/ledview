@@ -416,19 +416,19 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   };
 
   return (
-    <aside className="w-80 shrink-0 border-l border-[#2d2830] bg-[#1c191d] flex flex-col h-full overflow-y-auto select-none font-sans text-[#f3eee9]">
+    <aside className="w-80 shrink-0 border-l border-[var(--edge)] bg-[var(--panel)] flex flex-col h-full overflow-y-auto select-none font-sans text-[var(--text)]">
       {/* Panel Header */}
-      <div className="px-3.5 py-2.5 border-b border-[#2d2830] bg-[#161418]/80 space-y-1.5">
+      <div className="px-3.5 py-2.5 border-b border-[var(--edge)] bg-[var(--panel)]/80 space-y-1.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Sliders className="size-3.5 text-[#38e1ff]" />
-            <h2 className="text-[11px] font-extrabold uppercase tracking-wider font-mono text-[#f3eee9]">
+            <Sliders className="size-3.5 text-[var(--accent)]" />
+            <h2 className="text-[12px] font-extrabold uppercase tracking-wider font-sans text-[var(--text)]">
               Build Sheet
             </h2>
           </div>
           {selectedScreen?.scaleBadge && (
             <span
-              className="text-[9px] font-mono bg-[#252227] text-[#38e1ff] px-1.5 py-0.5 rounded border border-[#38e1ff]/30 truncate max-w-[155px]"
+              className="text-[12px] font-sans bg-[var(--raised)] text-[var(--accent)] px-1.5 py-0.5 rounded border border-[var(--accent)]/30 truncate max-w-[155px]"
               title="How real-world dimensions were calibrated"
             >
               {selectedScreen.scaleBadge}
@@ -436,36 +436,36 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           )}
         </div>
         {reliability && (
-          <div className="rounded border border-[#2d2830] bg-[#110f13] px-2 py-1.5 text-[9px] font-mono space-y-1">
-            <div className="flex items-center justify-between text-[#a59f99]">
-              <span>Scale: <strong className="text-[#f3eee9]">{reliability.scaleLabel}</strong></span>
+          <div className="rounded border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5 text-[12px] font-sans space-y-1">
+            <div className="flex items-center justify-between text-[var(--text-2)]">
+              <span>Scale: <strong className="text-[var(--text)]">{reliability.scaleLabel}</strong></span>
               <span className="truncate max-w-[165px]" title={reliability.lensLabel}>
-                Lens: <strong className="text-[#f3eee9]">{reliability.lensLabel}</strong>
+                Lens: <strong className="text-[var(--text)]">{reliability.lensLabel}</strong>
               </span>
             </div>
-            <div className="flex items-center justify-between text-[#a59f99]">
+            <div className="flex items-center justify-between text-[var(--text-2)]">
               <span>
                 Camera:{" "}
                 <strong
                   className={
                     reliability.cameraConfidence === "high"
-                      ? "text-emerald-400"
+                      ? "text-[var(--ok)]"
                       : reliability.cameraConfidence === "medium"
-                      ? "text-[#ffab3d]"
-                      : "text-rose-400"
+                      ? "text-[var(--accent)]"
+                      : "text-[var(--bad)]"
                   }
                 >
                   {reliability.cameraConfidence.toUpperCase()}
                 </strong>
               </span>
               <span title="Independent reprojection RMS error">
-                RMS <strong className="text-[#f3eee9]">{reliability.formattedError}</strong>
+                RMS <strong className="text-[var(--text)]">{reliability.formattedError}</strong>
               </span>
             </div>
-            <div className="flex items-center justify-between text-[#8c8681]">
+            <div className="flex items-center justify-between text-[var(--text-2)]">
               <span>
-                Aspect: rec <strong className="text-[#f3eee9]">{reliability.recoveredAspect.toFixed(2)}</strong> · build{" "}
-                <strong className="text-[#38e1ff]">{buildSheet.size.aspectDecimal}:1</strong>
+                Aspect: rec <strong className="text-[var(--text)]">{reliability.recoveredAspect.toFixed(2)}</strong> · build{" "}
+                <strong className="text-[var(--accent)]">{buildSheet.size.aspectDecimal}:1</strong>
               </span>
               {selectedScreen && reliability.snappedLayout && (
                 <button
@@ -476,7 +476,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                       heightMm: reliability.snappedLayout!.buildableHeightMm,
                     })
                   }
-                  className="text-[#38e1ff] hover:underline font-bold"
+                  className="text-[var(--accent)] hover:underline font-bold"
                   title="Snap cabinet grid to recovered quad aspect"
                 >
                   Match grid
@@ -484,10 +484,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               )}
             </div>
             {(reliability.worstCorner || reliability.spineResidualPx !== undefined) && (
-              <div className="flex items-center justify-between text-[#8c8681]">
+              <div className="flex items-center justify-between text-[var(--text-2)]">
                 {reliability.worstCorner && (
                   <span>
-                    Worst: <strong className="text-[#f3eee9]">{reliability.worstCorner.key}</strong> ({reliability.worstCorner.errPx.toFixed(2)} px)
+                    Worst: <strong className="text-[var(--text)]">{reliability.worstCorner.key}</strong> ({reliability.worstCorner.errPx.toFixed(2)} px)
                   </span>
                 )}
                 {reliability.spineResidualPx !== undefined && (
@@ -502,23 +502,23 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onToggleLensCalibMode}
-                  className={`px-1.5 py-0.5 rounded border text-[8.5px] transition-colors ${
+                  className={`px-1.5 py-0.5 rounded border text-[12px] transition-colors ${
                     isLensCalibMode
-                      ? "bg-[#ffab3d] text-[#121013] border-[#ffab3d] font-bold"
-                      : "bg-[#1c191d] border-[#2d2830] text-[#38e1ff] hover:border-[#38e1ff]"
+                      ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] font-bold"
+                      : "bg-[var(--panel)] border-[var(--edge)] text-[var(--accent)] hover:border-[var(--accent)]"
                   }`}
                 >
                   {isLensCalibMode ? "Drawing Vanishing Lines..." : "Calibrate Lens (Vanishing Lines)"}
                 </button>
                 {lensStatusNote && (
-                  <span className="text-[#ffab3d] text-[8px] truncate max-w-[120px]" title={lensStatusNote}>
+                  <span className="text-[var(--accent)] text-[12px] truncate max-w-[120px]" title={lensStatusNote}>
                     {lensStatusNote}
                   </span>
                 )}
               </div>
             )}
             {reliability.showIndicativeBanner && (
-              <div className="text-[#ffab3d] font-bold pt-0.5">
+              <div className="text-[var(--accent)] font-bold pt-0.5">
                 Indicative: size not verified
               </div>
             )}
@@ -528,16 +528,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
       <div className="p-2.5 space-y-2.5 flex-1">
         {/* 1. Backdrop Media Strip */}
-        <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5">
+        <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
           <div className="flex items-center justify-between">
             <span
-              className="text-[10px] font-mono uppercase tracking-wider text-[#a59f99] flex items-center gap-1"
+              className="text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)] flex items-center gap-1"
               title="Site photo or looping video used as the installation backdrop"
             >
               {photo?.type === "video" ? (
-                <Film className="size-3 text-[#38e1ff]" />
+                <Film className="size-3 text-[var(--accent)]" />
               ) : (
-                <ImageIcon className="size-3 text-[#38e1ff]" />
+                <ImageIcon className="size-3 text-[var(--accent)]" />
               )}
               <span>Site Backdrop</span>
             </span>
@@ -545,7 +545,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               <button
                 type="button"
                 onClick={onRemovePhoto}
-                className="text-[#8c8681] hover:text-rose-400 p-0.5"
+                className="text-[var(--text-2)] hover:text-[var(--bad)] p-0.5"
                 title="Remove backdrop"
               >
                 <Trash2 className="size-3" />
@@ -562,13 +562,13 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           />
 
           {photo ? (
-            <div className="flex items-center justify-between bg-[#110f13] p-1.5 rounded border border-[#26222b] text-[10px] font-mono">
-              <span className="truncate max-w-[140px] text-[#f3eee9]">{photo.name}</span>
+            <div className="flex items-center justify-between bg-[var(--bg)] p-1.5 rounded border border-[var(--raised)] text-[12px] font-sans">
+              <span className="truncate max-w-[140px] text-[var(--text)]">{photo.name}</span>
               <button
                 type="button"
                 disabled={isUploading}
                 onClick={() => bgFileInputRef.current?.click()}
-                className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#252227] hover:bg-[#322c37] text-[#38e1ff] border border-[#38e1ff]/30"
+                className="text-[12px] uppercase px-1.5 py-0.5 rounded bg-[var(--raised)] hover:bg-[var(--raised)] text-[var(--accent)] border border-[var(--accent)]/30"
               >
                 Replace
               </button>
@@ -578,9 +578,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               type="button"
               disabled={isUploading}
               onClick={() => bgFileInputRef.current?.click()}
-              className="w-full py-1.5 px-2 rounded border border-dashed border-[#3d3742] hover:border-[#38e1ff] bg-[#121013] text-[#8c8681] hover:text-[#38e1ff] text-[10px] font-mono flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full py-1.5 px-2 rounded border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--accent)] text-[12px] font-sans flex items-center justify-center gap-1.5 transition-colors"
             >
-              <Upload className="size-3 text-[#38e1ff]" />
+              <Upload className="size-3 text-[var(--accent)]" />
               <span>{isUploading ? "Uploading..." : "Upload Site Photo / Video"}</span>
             </button>
           )}
@@ -590,9 +590,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
         {screens.length > 0 && selectedScreen && bounds ? (
           <div className="space-y-2.5">
             {/* Screen Identity + Cabinet Grid Toggle */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[#f3eee9] truncate">
+                <span className="text-[12px] font-bold text-[var(--text)] truncate">
                   {selectedScreen.name}
                 </span>
                 <div className="flex items-center gap-1">
@@ -606,10 +606,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         logTimingEvent("cabinet_grid_toggled");
                       }
                     }}
-                    className={`px-1.5 py-0.5 rounded border text-[9px] font-mono flex items-center gap-1 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded border text-[12px] font-sans flex items-center gap-1 transition-colors ${
                       selectedScreen.showCabinetGrid ?? true
-                        ? "bg-[#38e1ff]/15 border-[#38e1ff]/70 text-[#38e1ff] font-bold"
-                        : "bg-[#252227] border-[#2d2830] text-[#8c8681]"
+                        ? "bg-[var(--accent)]/15 border-[var(--accent)]/70 text-[var(--accent)] font-bold"
+                        : "bg-[var(--raised)] border-[var(--edge)] text-[var(--text-2)]"
                     }`}
                     title="Toggle real cols × rows cabinet seam overlay through the perspective mesh"
                   >
@@ -619,7 +619,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onResetPerspective(selectedScreen.id)}
-                    className="p-1 rounded bg-[#252227] hover:bg-[#322c37] border border-[#2d2830] text-[#38e1ff]"
+                    className="p-1 rounded bg-[var(--raised)] hover:bg-[var(--raised)] border border-[var(--edge)] text-[var(--accent)]"
                     title="Reset warp to rectangle"
                   >
                     <RotateCcw className="size-2.5" />
@@ -629,19 +629,19 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     onClick={() =>
                       onUpdateScreen(selectedScreen.id, { visible: !selectedScreen.visible })
                     }
-                    className="p-1 rounded text-[#8c8681] hover:text-[#f3eee9]"
+                    className="p-1 rounded text-[var(--text-2)] hover:text-[var(--text)]"
                     title={selectedScreen.visible ? "Hide" : "Show"}
                   >
                     {selectedScreen.visible ? (
                       <Eye className="size-3" />
                     ) : (
-                      <EyeOff className="size-3 text-[#ff6a2b]" />
+                      <EyeOff className="size-3 text-[var(--accent)]" />
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={() => onRemoveLedScreen(selectedScreen.id)}
-                    className="p-1 rounded text-[#8c8681] hover:text-rose-400"
+                    className="p-1 rounded text-[var(--text-2)] hover:text-[var(--bad)]"
                     title="Delete screen"
                   >
                     <Trash2 className="size-3" />
@@ -651,19 +651,19 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </div>
 
             {/* 3. Product Picker (Searchable + Typical Disclaimer + Catalog Manager) */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5 relative">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5 relative">
               <div className="flex items-center justify-between">
                 <span
-                  className="text-[10px] font-mono uppercase tracking-wider text-[#a59f99] flex items-center gap-1"
+                  className="text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)] flex items-center gap-1"
                   title="Select real LED cabinet hardware to compute exact buildable size, resolution, power & weight"
                 >
-                  <Database className="size-3 text-[#38e1ff]" />
+                  <Database className="size-3 text-[var(--accent)]" />
                   <span>LED Product</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowCatalogModal(true)}
-                  className="text-[9px] font-mono text-[#38e1ff] hover:underline"
+                  className="text-[12px] font-sans text-[var(--accent)] hover:underline"
                 >
                   Edit Catalog
                 </button>
@@ -672,17 +672,17 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setShowProductList(!showProductList)}
-                className="w-full text-left bg-[#110f13] hover:bg-[#161318] border border-[#2d2830] rounded p-1.5 transition-colors"
+                className="w-full text-left bg-[var(--bg)] hover:bg-[var(--panel)] border border-[var(--edge)] rounded p-1.5 transition-colors"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10.5px] font-semibold text-[#f3eee9] truncate">
+                  <span className="text-[12px] font-semibold text-[var(--text)] truncate">
                     {activeProduct.name}
                   </span>
-                  <span className="text-[9px] font-mono uppercase px-1 py-0.2 rounded bg-[#252227] text-[#38e1ff] shrink-0">
+                  <span className="text-[12px] font-sans uppercase px-1 py-0.2 rounded bg-[var(--raised)] text-[var(--accent)] shrink-0">
                     {activeProduct.environment}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[9px] font-mono text-[#8c8681] mt-0.5">
+                <div className="flex items-center justify-between text-[12px] font-sans text-[var(--text-2)] mt-0.5">
                   <span>
                     P{activeProduct.pitchMm.toFixed(2)} · {activeProduct.nits.toLocaleString()} nits · {activeProduct.cabinetMm.w}×{activeProduct.cabinetMm.h}mm
                   </span>
@@ -690,21 +690,21 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               </button>
 
               {activeProduct.isTypical && (
-                <div className="text-[9px] font-mono text-[#ffab3d]/90 leading-tight">
+                <div className="text-[12px] font-sans text-[var(--accent)]/90 leading-tight">
                   Typical spec — confirm with supplier datasheet
                 </div>
               )}
 
               {showProductList && (
-                <div className="rounded-md border border-[#38e1ff]/40 bg-[#121013] p-1.5 space-y-1.5 shadow-2xl">
+                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--bg)] p-1.5 space-y-1.5">
                   <div className="relative">
-                    <Search className="size-3 text-[#8c8681] absolute left-2 top-1/2 -translate-y-1/2" />
+                    <Search className="size-3 text-[var(--text-2)] absolute left-2 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={productSearch}
                       onChange={(e) => setProductSearch(e.target.value)}
                       placeholder="Search pitch, nits, indoor..."
-                      className="w-full pl-6 pr-2 py-1 rounded bg-[#1c191d] border border-[#2d2830] text-[10px] font-mono text-[#f3eee9] focus:outline-none focus:border-[#38e1ff]"
+                      className="w-full pl-6 pr-2 py-1 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                     />
                   </div>
                   <div className="max-h-40 overflow-y-auto space-y-1">
@@ -721,19 +721,19 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           onChecklistAction?.("product");
                           logTimingEvent("product_chosen");
                         }}
-                        className={`w-full text-left p-1.5 rounded text-[10px] border transition-colors ${
+                        className={`w-full text-left p-1.5 rounded text-[12px] border transition-colors ${
                           prod.id === activeProduct.id
-                            ? "bg-[#38e1ff]/15 border-[#38e1ff] text-white"
-                            : "bg-[#181519] border-[#26222b] text-[#a59f99] hover:text-white"
+                            ? "bg-[var(--accent)]/15 border-[var(--accent)] text-white"
+                            : "bg-[var(--panel)] border-[var(--raised)] text-[var(--text-2)] hover:text-white"
                         }`}
                       >
                         <div className="flex justify-between font-semibold">
                           <span className="truncate">{prod.name}</span>
-                          <span className="font-mono text-[#38e1ff]">
+                          <span className="font-sans text-[var(--accent)]">
                             {prod.nits} nits
                           </span>
                         </div>
-                        <div className="text-[8.5px] font-mono text-[#8c8681]">
+                        <div className="text-[12px] font-sans text-[var(--text-2)]">
                           {prod.cabinetMm.w}×{prod.cabinetMm.h}mm · {prod.cabinetPx.w}×{prod.cabinetPx.h}px · {prod.environment}
                         </div>
                       </button>
@@ -744,20 +744,20 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </div>
 
             {/* 4. Size & Set Scale (Quick + Reference + Homography) */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-2">
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#a59f99]">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-2">
+              <div className="flex items-center justify-between text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)]">
                 <span
                   className="flex items-center gap-1"
                   title="Target size in mm. Snaps to whole hardware cabinets automatically."
                 >
-                  <Ruler className="size-3 text-[#38e1ff]" />
+                  <Ruler className="size-3 text-[var(--accent)]" />
                   <span>Size & Set Scale (mm)</span>
                 </span>
                 {currentShape === "flat" && photo && (
                   <button
                     type="button"
                     onClick={handleAutoHomographyAspect}
-                    className="text-[9px] text-[#38e1ff] hover:underline"
+                    className="text-[12px] text-[var(--accent)] hover:underline"
                     title="Recover true aspect ratio from the 4 perspective corners"
                   >
                     Auto-Ratio
@@ -766,18 +766,19 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               </div>
 
               {homographyNote && (
-                <div className="text-[9px] font-mono text-[#38e1ff] bg-[#38e1ff]/10 border border-[#38e1ff]/30 rounded px-1.5 py-1">
+                <div className="text-[12px] font-sans text-[var(--accent)] bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded px-1.5 py-1">
                   {homographyNote}
                 </div>
               )}
 
               {/* Target Width / Lock / Height */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-1.5 text-[10px] font-mono">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-1.5 text-[12px] font-sans">
                 <div>
-                  <label className="text-[8.5px] text-[#8c8681] uppercase block mb-0.5">
+                  <label htmlFor="target-width-mm" className="text-[12px] text-[var(--text-2)] uppercase block mb-0.5">
                     Target W (mm)
                   </label>
                   <input
+                    id="target-width-mm"
                     type="text"
                     inputMode="numeric"
                     value={draftWidth}
@@ -786,7 +787,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitWidth(draftWidth);
                     }}
-                    className="w-full px-1.5 py-1 rounded bg-[#110f13] border border-[#2d2830] text-[#f3eee9] text-[10.5px] focus:outline-none focus:border-[#38e1ff]"
+                    className="w-full px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[var(--text)] text-[12px] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
@@ -796,20 +797,22 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     onClick={() => setIsAspectRatioLocked(!isAspectRatioLocked)}
                     className={`p-1 rounded border transition-colors ${
                       isAspectRatioLocked
-                        ? "bg-[#38e1ff]/15 border-[#38e1ff]/70 text-[#38e1ff]"
-                        : "bg-[#110f13] border-[#2d2830] text-[#8c8681]"
+                        ? "bg-[var(--accent)]/15 border-[var(--accent)]/70 text-[var(--accent)]"
+                        : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)]"
                     }`}
                     title={isAspectRatioLocked ? "Aspect Locked" : "Aspect Unlocked"}
+                    aria-label={isAspectRatioLocked ? "Unlock aspect ratio" : "Lock aspect ratio"}
                   >
                     {isAspectRatioLocked ? <Lock className="size-2.5" /> : <Unlock className="size-2.5" />}
                   </button>
                 </div>
 
                 <div>
-                  <label className="text-[8.5px] text-[#8c8681] uppercase block mb-0.5">
+                  <label htmlFor="target-height-mm" className="text-[12px] text-[var(--text-2)] uppercase block mb-0.5">
                     Target H (mm)
                   </label>
                   <input
+                    id="target-height-mm"
                     type="text"
                     inputMode="numeric"
                     value={draftHeight}
@@ -818,36 +821,36 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitHeight(draftHeight);
                     }}
-                    className="w-full px-1.5 py-1 rounded bg-[#110f13] border border-[#2d2830] text-[#f3eee9] text-[10.5px] focus:outline-none focus:border-[#38e1ff]"
+                    className="w-full px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[var(--text)] text-[12px] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
 
               {/* Requested vs Buildable live callout */}
-              <div className="text-[9.5px] font-mono bg-[#110f13] border border-[#26222b] rounded px-2 py-1 text-[#a59f99]">
+              <div className="text-[12px] font-sans bg-[var(--bg)] border border-[var(--raised)] rounded px-2 py-1 text-[var(--text-2)]">
                 Drew{" "}
-                <span className="text-[#f3eee9]">
+                <span className="text-[var(--text)]">
                   {buildSheet.size.requestedWidthMm.toLocaleString()} ×{" "}
                   {buildSheet.size.requestedHeightMm.toLocaleString()} mm
                 </span>{" "}
                 → buildable{" "}
-                <span className="text-[#38e1ff] font-bold">
+                <span className="text-[var(--accent)] font-bold">
                   {buildSheet.size.buildableWidthMm.toLocaleString()} ×{" "}
                   {buildSheet.size.buildableHeightMm.toLocaleString()} mm
                 </span>
               </div>
 
               {(validationError || !buildResult.ok) && (
-                <div className="text-[9.5px] font-mono bg-rose-950/50 border border-rose-700/60 text-rose-200 rounded px-2 py-1">
+                <div className="text-[12px] font-sans bg-[var(--raised)] border border-[var(--bad)] text-[var(--bad)] rounded px-2 py-1">
                   {validationError || (!buildResult.ok ? buildResult.error.message : "")}
                 </div>
               )}
 
               {buildSheet.nearest169Option && (
-                <div className="text-[9px] font-mono bg-[#110f13] border border-[#38e1ff]/30 rounded px-2 py-1 flex items-center justify-between gap-1">
-                  <span className="text-[#a59f99]">
+                <div className="text-[12px] font-sans bg-[var(--bg)] border border-[var(--accent)]/30 rounded px-2 py-1 flex items-center justify-between gap-1">
+                  <span className="text-[var(--text-2)]">
                     Nearest 16:9 ({buildSheet.nearest169Option.cols}×{buildSheet.nearest169Option.rows}):{" "}
-                    <strong className="text-[#38e1ff]">
+                    <strong className="text-[var(--accent)]">
                       {buildSheet.nearest169Option.resolutionW}×{buildSheet.nearest169Option.resolutionH}px
                     </strong>
                   </span>
@@ -860,7 +863,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         heightMm: buildSheet.nearest169Option!.buildableHeightMm,
                       });
                     }}
-                    className="text-[#38e1ff] underline shrink-0"
+                    className="text-[var(--accent)] underline shrink-0"
                   >
                     Use 16:9
                   </button>
@@ -869,12 +872,13 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
               {/* Reference Line Scale from Photo */}
               {photo && onStartReferenceScale && (
-                <div className="pt-1 border-t border-[#2d2830] space-y-1">
-                  <div className="flex items-center justify-between text-[9px] font-mono text-[#8c8681]">
+                <div className="pt-1 border-t border-[var(--edge)] space-y-1">
+                  <div className="flex items-center justify-between text-[12px] font-sans text-[var(--text-2)]">
                     <span>Calibrate from photo object:</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <select
+                      aria-label="Calibration reference object"
                       value={refPresetLabel}
                       onChange={(e) => {
                         const found = REFERENCE_OBJECT_PRESETS.find((p) => p.id === e.target.value);
@@ -883,7 +887,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           setRefPresetMm(found.mm);
                         }
                       }}
-                      className="flex-1 px-1.5 py-1 rounded bg-[#110f13] border border-[#2d2830] text-[9.5px] font-mono text-[#f3eee9]"
+                      className="flex-1 px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)]"
                     >
                       {REFERENCE_OBJECT_PRESETS.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -894,10 +898,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onStartReferenceScale(refPresetMm, refPresetLabel)}
-                      className={`px-2 py-1 rounded text-[9.5px] font-mono font-bold flex items-center gap-1 border transition-colors ${
+                      className={`px-2 py-1 rounded text-[12px] font-sans font-bold flex items-center gap-1 border transition-colors ${
                         isReferenceScaleMode
-                          ? "bg-[#ffab3d] text-[#121013] border-[#ffab3d]"
-                          : "bg-[#252227] text-[#ffab3d] border-[#ffab3d]/40 hover:bg-[#ffab3d]/15"
+                          ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                          : "bg-[var(--raised)] text-[var(--accent)] border-[var(--accent)]/40 hover:bg-[var(--accent)]/15"
                       }`}
                       title="Draw a line over a known object in the photo to calibrate real-world scale"
                     >
@@ -934,13 +938,13 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               const angleExceeded = arc.anglePerCabinetDeg > maxLock;
 
               return (
-                <div className="rounded-lg border border-[#ffab3d]/40 bg-[#ffab3d]/5 p-2 space-y-2">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-bold text-[#ffab3d] flex items-center gap-1 font-mono uppercase">
+                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-bold text-[var(--accent)] flex items-center gap-1 font-sans uppercase">
                       <Spline className="size-3" />
                       Arc Geometry
                     </span>
-                    <span className="font-mono text-[#ffab3d] font-bold">
+                    <span className="font-sans text-[var(--accent)] font-bold">
                       R = {(arc.radiusMm / 1000).toFixed(1)} m · {arc.centralAngleDeg.toFixed(1)}°
                     </span>
                   </div>
@@ -971,16 +975,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                             },
                           });
                         }}
-                        className={`py-1 rounded text-[9px] font-mono border capitalize ${
+                        className={`py-1 rounded text-[12px] font-sans border capitalize ${
                           direction === dir
-                            ? "bg-[#ffab3d]/20 border-[#ffab3d] text-[#ffab3d] font-bold"
-                            : "bg-[#181519] border-[#2d2830] text-[#8c8681]"
+                            ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
+                            : "bg-[var(--panel)] border-[var(--edge)] text-[var(--text-2)]"
                         }`}
                       >
                         {dir}
                       </button>
                     ))}
-                    <div className="flex items-center bg-[#110f13] border border-[#2d2830] rounded px-1">
+                    <div className="flex items-center bg-[var(--bg)] border border-[var(--edge)] rounded px-1">
                       <input
                         type="number"
                         step={0.1}
@@ -1008,10 +1012,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                             },
                           });
                         }}
-                        className="w-full bg-transparent text-[9.5px] font-mono text-[#f3eee9] focus:outline-none text-right"
+                        className="w-full bg-transparent text-[12px] font-sans text-[var(--text)] focus:outline-none text-right"
                         title="Arc radius in metres"
                       />
-                      <span className="text-[8.5px] font-mono text-[#8c8681] ml-0.5">m</span>
+                      <span className="text-[12px] font-sans text-[var(--text-2)] ml-0.5">m</span>
                     </div>
                   </div>
 
@@ -1043,7 +1047,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           },
                         });
                       }}
-                      className="w-full accent-[#ffab3d] cursor-pointer h-1.5 bg-[#121013] rounded-lg"
+                      className="w-full accent-[var(--accent)] cursor-pointer h-1.5 bg-[var(--bg)] rounded-[6px]"
                     />
                     <div className="flex items-center gap-1">
                       {[3, 6, 10, 15].map((presetM) => (
@@ -1069,10 +1073,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                               },
                             });
                           }}
-                          className={`flex-1 py-0.5 rounded text-[8.5px] font-mono border ${
+                          className={`flex-1 py-0.5 rounded text-[12px] font-sans border ${
                             Math.abs(arc.radiusMm / 1000 - presetM) < 0.25
-                              ? "bg-[#ffab3d]/20 border-[#ffab3d] text-[#ffab3d]"
-                              : "bg-[#110f13] border-[#2d2830] text-[#8c8681] hover:text-white"
+                              ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)]"
+                              : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)] hover:text-white"
                           }`}
                         >
                           {presetM}m
@@ -1082,25 +1086,25 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   </div>
 
                   {/* Derived Arc Readout */}
-                  <div className="grid grid-cols-3 gap-1 text-[9px] font-mono bg-[#110f13] p-1.5 rounded border border-[#26222b]">
+                  <div className="grid grid-cols-3 gap-1 text-[12px] font-sans bg-[var(--bg)] p-1.5 rounded border border-[var(--raised)]">
                     <div>
-                      <span className="text-[#8c8681] block text-[8px]">CHORD</span>
-                      <span className="text-[#f3eee9]">{Math.round(arc.chordWidthMm)}mm</span>
+                      <span className="text-[var(--text-2)] block text-[12px]">CHORD</span>
+                      <span className="text-[var(--text)]">{Math.round(arc.chordWidthMm)}mm</span>
                     </div>
                     <div>
-                      <span className="text-[#8c8681] block text-[8px]">SAGITTA</span>
-                      <span className="text-[#ffab3d]">{Math.round(arc.sagittaMm)}mm</span>
+                      <span className="text-[var(--text-2)] block text-[12px]">SAGITTA</span>
+                      <span className="text-[var(--accent)]">{Math.round(arc.sagittaMm)}mm</span>
                     </div>
                     <div>
-                      <span className="text-[#8c8681] block text-[8px]">CAB ANGLE</span>
-                      <span className={angleExceeded ? "text-rose-400 font-bold" : "text-[#38e1ff]"}>
+                      <span className="text-[var(--text-2)] block text-[12px]">CAB ANGLE</span>
+                      <span className={angleExceeded ? "text-[var(--bad)] font-bold" : "text-[var(--accent)]"}>
                         {arc.anglePerCabinetDeg.toFixed(1)}°
                       </span>
                     </div>
                   </div>
 
                   {(radiusTooTight || angleExceeded) && (
-                    <div className="text-[9px] font-mono text-amber-200 bg-amber-950/40 border border-amber-700/50 rounded p-1.5">
+                    <div className="text-[12px] font-sans text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded p-1.5">
                       {radiusTooTight && (
                         <div>Radius {(arc.radiusMm / 1000).toFixed(1)}m &lt; product min {activeProduct.minCurveRadiusM}m.</div>
                       )}
@@ -1117,9 +1121,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               const cylGeom = selectedScreen.geometry;
               const spinDeg = Math.round(cylGeom.wrapAngleDeg ?? 0);
               return (
-                <div className="rounded-lg border border-[#38e1ff]/40 bg-[#38e1ff]/5 p-2 space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-mono">
-                    <span className="text-[#38e1ff] font-bold">Column Spin</span>
+                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-1">
+                  <div className="flex items-center justify-between text-[12px] font-sans">
+                    <span className="text-[var(--accent)] font-bold">Column Spin</span>
                     <span>{spinDeg}°</span>
                   </div>
                   <input
@@ -1137,16 +1141,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         },
                       })
                     }
-                    className="w-full accent-[#38e1ff] cursor-pointer h-1.5 bg-[#121013] rounded-lg"
+                    className="w-full accent-[var(--accent)] cursor-pointer h-1.5 bg-[var(--bg)] rounded-[6px]"
                   />
                 </div>
               );
             })()}
 
             {currentShape === "custom" && (
-              <div className="rounded-lg border border-[#38e1ff]/40 bg-[#38e1ff]/5 p-2 space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-[#38e1ff] font-bold">
+              <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-1.5">
+                <div className="flex items-center justify-between text-[12px] font-sans">
+                  <span className="text-[var(--accent)] font-bold">
                     Polygon ({customPoints.length} pts)
                   </span>
                   <div className="flex gap-1">
@@ -1154,14 +1158,14 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                       type="button"
                       disabled={customPoints.length <= 3}
                       onClick={() => onRemoveCustomPoint?.(selectedScreen.id)}
-                      className="px-1.5 py-0.5 rounded bg-[#181519] border border-[#2d2830] text-[9px]"
+                      className="px-1.5 py-0.5 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px]"
                     >
                       <Minus className="size-2.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddCustomPoint?.(selectedScreen.id)}
-                      className="px-1.5 py-0.5 rounded bg-[#38e1ff] text-[#121013] text-[9px] font-bold"
+                      className="px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-bold"
                     >
                       <Plus className="size-2.5" />
                     </button>
@@ -1173,7 +1177,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                       key={p}
                       type="button"
                       onClick={() => onApplyCustomPreset?.(selectedScreen.id, p)}
-                      className="py-0.5 rounded bg-[#181519] border border-[#2d2830] text-[8.5px] font-mono capitalize text-[#a59f99] hover:border-[#38e1ff]"
+                      className="py-0.5 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px] font-sans capitalize text-[var(--text-2)] hover:border-[var(--accent)]"
                     >
                       {p}
                     </button>
@@ -1183,7 +1187,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             )}
 
             {/* 5. LED Visual Content */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
               <input
                 ref={contentFileInputRef}
                 type="file"
@@ -1191,16 +1195,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 className="hidden"
                 onChange={handleContentFileChange}
               />
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#a59f99]">
+              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
                 <span className="flex items-center gap-1">
-                  <Layers className="size-3 text-[#38e1ff]" />
+                  <Layers className="size-3 text-[var(--accent)]" />
                   <span>LED Content</span>
                 </span>
                 {selectedScreen.content && (
                   <button
                     type="button"
                     onClick={() => onRemoveLedContent(selectedScreen.id)}
-                    className="text-[9px] text-rose-400 hover:underline"
+                    className="text-[12px] text-[var(--bad)] hover:underline"
                   >
                     Remove
                   </button>
@@ -1210,7 +1214,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 type="button"
                 disabled={isUploading}
                 onClick={() => contentFileInputRef.current?.click()}
-                className="w-full py-1 px-2 rounded border border-dashed border-[#3d3742] hover:border-[#38e1ff] bg-[#121013] text-[#a59f99] hover:text-[#38e1ff] text-[9.5px] font-mono truncate"
+                className="w-full py-1 px-2 rounded border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--accent)] text-[12px] font-sans truncate"
               >
                 {selectedScreen.content
                   ? `Replace: ${selectedScreen.content.name}`
@@ -1219,16 +1223,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </div>
 
             {/* 6. Lighting Honesty (4 Honest Environments + Real Product Nits) */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#a59f99]">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
                 <span
                   className="flex items-center gap-1"
                   title="Physically based simulation using the selected product's real nits against ambient light"
                 >
-                  <Sun className="size-3 text-[#ffab3d]" />
+                  <Sun className="size-3 text-[var(--accent)]" />
                   <span>Lighting (Physically Based)</span>
                 </span>
-                <span className="text-[#ffab3d] font-bold">
+                <span className="text-[var(--accent)] font-bold">
                   {activeProduct.nits.toLocaleString()} nits
                 </span>
               </div>
@@ -1252,10 +1256,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           blackLevel: rec.ambientWashoutPct,
                         })
                       }
-                      className={`py-1 px-1.5 rounded text-[9px] font-mono border flex items-center gap-1 transition-colors ${
+                      className={`py-1 px-1.5 rounded text-[12px] font-sans border flex items-center gap-1 transition-colors ${
                         active
-                          ? "bg-[#ffab3d]/20 border-[#ffab3d] text-[#ffab3d] font-bold"
-                          : "bg-[#121013] border-[#2d2830] text-[#8c8681] hover:text-[#f3eee9]"
+                          ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
+                          : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)]"
                       }`}
                       title={`Recommended: ${rec.minNits.toLocaleString()}–${rec.maxNits.toLocaleString()} nits`}
                     >
@@ -1268,20 +1272,20 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </div>
 
             {/* 6B. Occlusion Masks ("Hide behind object") */}
-            <div className="rounded-lg border border-[#2d2830] bg-[#181519]/70 p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#a59f99]">
+            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
                 <span>Occlusion Masks</span>
-                <span className="text-[#8c8681]">
+                <span className="text-[var(--text-2)]">
                   {(selectedScreen.occlusionMasks ?? []).length} active
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => onToggleOcclusionMode?.()}
-                className={`w-full py-1.5 px-2 rounded text-[10px] font-mono border transition-colors ${
+                className={`w-full py-1.5 px-2 rounded text-[12px] font-sans border transition-colors ${
                   isOcclusionMode
-                    ? "bg-[#38e1ff]/20 border-[#38e1ff] text-[#38e1ff] font-bold"
-                    : "bg-[#121013] border-[#2d2830] text-[#f3eee9] hover:border-[#38e1ff]"
+                    ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
+                    : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text)] hover:border-[var(--accent)]"
                 }`}
               >
                 {isOcclusionMode ? "Drawing Mask (Click Finish on Canvas)" : "Hide behind object"}
@@ -1291,15 +1295,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   {(selectedScreen.occlusionMasks ?? []).map((mask, idx) => (
                     <div
                       key={mask.id}
-                      className="flex items-center justify-between gap-2 bg-[#121013] border border-[#2d2830] rounded px-2 py-1 text-[9.5px] font-mono"
+                      className="flex items-center justify-between gap-2 bg-[var(--bg)] border border-[var(--edge)] rounded px-2 py-1 text-[12px] font-sans"
                     >
-                      <span className="text-[#a59f99] shrink-0">
+                      <span className="text-[var(--text-2)] shrink-0">
                         Mask {idx + 1} ({mask.points.length}p)
                       </span>
                       <div className="flex items-center gap-1 flex-1">
-                        <span className="text-[8.5px] text-[#8c8681]">Feather</span>
+                        <span className="text-[12px] text-[var(--text-2)]">Feather</span>
                         <input
                           type="range"
+                          aria-label={`Feather mask ${idx + 1}`}
                           min={0}
                           max={4}
                           step={0.5}
@@ -1311,16 +1316,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                               Number(e.target.value)
                             )
                           }
-                          className="w-full accent-[#38e1ff]"
+                          className="w-full accent-[var(--accent)]"
                         />
-                        <span className="text-[#f3eee9] w-6 text-right">
+                        <span className="text-[var(--text)] w-6 text-right">
                           {mask.featherPx ?? 0}px
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => onRemoveOcclusionMask?.(selectedScreen.id, mask.id)}
-                        className="text-[#8c8681] hover:text-rose-400"
+                        className="text-[var(--text-2)] hover:text-[var(--bad)]"
                         title="Remove mask"
                       >
                         <Trash2 className="size-3" />
@@ -1332,88 +1337,88 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             </div>
 
             {/* 7. Structured Build Sheet Readout (Right-Aligned Monospace, 1 Unit Per Line) */}
-            <div className="rounded-lg border border-[#38e1ff]/40 bg-[#110f13] p-2.5 space-y-2 text-[10px]">
-              <div className="flex items-center justify-between border-b border-[#2d2830] pb-1">
-                <span className="font-mono font-bold uppercase text-[#38e1ff]">
+            <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--bg)] p-2.5 space-y-2 text-[12px]">
+              <div className="flex items-center justify-between border-b border-[var(--edge)] pb-1">
+                <span className="font-sans font-bold uppercase text-[var(--accent)]">
                   Buildable Specs
                 </span>
-                <span className="font-mono text-[9px] text-[#8c8681]">
+                <span className="font-sans text-[12px] text-[var(--text-2)]">
                   {buildSheet.size.aspectFraction} ({buildSheet.size.aspectDecimal}:1)
                 </span>
               </div>
 
-              <div className="space-y-1 font-mono">
+              <div className="space-y-1 font-sans">
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Size</span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-[var(--text-2)]">Size</span>
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.size.buildableWidthMm} × {buildSheet.size.buildableHeightMm} mm
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Cabinets</span>
-                  <span className="text-right text-[#38e1ff]">
+                  <span className="text-[var(--text-2)]">Cabinets</span>
+                  <span className="text-right text-[var(--accent)]">
                     {buildSheet.size.cols} × {buildSheet.size.rows} ({buildSheet.size.cabinetCount} pcs)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Area</span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-[var(--text-2)]">Area</span>
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.size.areaM2.toFixed(2)} m²
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Pixels</span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-[var(--text-2)]">Pixels</span>
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.pixels.resolutionW.toLocaleString()} ×{" "}
                     {buildSheet.pixels.resolutionH.toLocaleString()} px
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Standard</span>
-                  <span className="text-right text-[#a59f99]">
+                  <span className="text-[var(--text-2)]">Standard</span>
+                  <span className="text-right text-[var(--text-2)]">
                     {buildSheet.pixels.nearestStandard.relation}{" "}
                     {buildSheet.pixels.nearestStandard.name}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Power (Max)</span>
-                  <span className="text-right text-[#ffab3d]">
+                  <span className="text-[var(--text-2)]">Power (Max)</span>
+                  <span className="text-right text-[var(--accent)]">
                     {buildSheet.power.maxKw.toFixed(2)} kW
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Power (Typ)</span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-[var(--text-2)]">Power (Typ)</span>
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.power.typicalKw.toFixed(2)} kW ({buildSheet.power.circuits} circ)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Heat</span>
-                  <span className="text-right text-[#a59f99]">
+                  <span className="text-[var(--text-2)]">Heat</span>
+                  <span className="text-right text-[var(--text-2)]">
                     {buildSheet.power.heatBtuPerHourMax.toLocaleString()} BTU/h
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Weight</span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-[var(--text-2)]">Weight</span>
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.weight.totalKg.toFixed(1)} kg ({buildSheet.weight.kgPerM2Total} kg/m²)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8c8681]">Data Ports</span>
-                  <span className="text-right text-[#38e1ff]">
+                  <span className="text-[var(--text-2)]">Data Ports</span>
+                  <span className="text-right text-[var(--accent)]">
                     {buildSheet.data.portsNeeded} ports ({buildSheet.data.controllersCount} ctrl)
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span
-                    className="text-[#8c8681] flex items-center gap-0.5"
+                    className="text-[var(--text-2)] flex items-center gap-0.5"
                     title="Rule of thumb: minimum = pitch in metres, comfortable = 2–3×"
                   >
                     <span>Viewing</span>
                     <HelpCircle className="size-2.5" />
                   </span>
-                  <span className="text-right text-[#f3eee9]">
+                  <span className="text-right text-[var(--text)]">
                     {buildSheet.viewingDistance.minMeters}m – {buildSheet.viewingDistance.comfortableMaxMeters}m
                   </span>
                 </div>
@@ -1421,14 +1426,14 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
               {/* Warnings Engine */}
               {buildSheet.warnings.length > 0 && (
-                <div className="space-y-1 pt-1.5 border-t border-[#2d2830]">
+                <div className="space-y-1 pt-1.5 border-t border-[var(--edge)]">
                   {buildSheet.warnings.map((w) => (
                     <div
                       key={w.code}
-                      className={`p-1.5 rounded border text-[9px] leading-snug flex items-start gap-1.5 ${
+                      className={`p-1.5 rounded border text-[12px] leading-snug flex items-start gap-1.5 ${
                         w.severity === "error"
-                          ? "bg-rose-950/50 border-rose-700/60 text-rose-200"
-                          : "bg-amber-950/40 border-amber-700/50 text-amber-200"
+                          ? "bg-rose-950/50 border-rose-700/60 text-[var(--bad)]"
+                          : "bg-amber-950/40 border-amber-700/50 text-[var(--warn)]"
                       }`}
                     >
                       <AlertTriangle className="size-3 shrink-0 mt-0.5" />
@@ -1439,29 +1444,29 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               )}
 
               {/* Pitch Action Buttons: Copy Specs, Export PDF, Share Link */}
-              <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-[#2d2830]">
+              <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-[var(--edge)]">
                 <button
                   type="button"
                   onClick={handleCopyQuotation}
-                  className="py-1.5 px-1 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] text-[9.5px] font-mono text-[#f3eee9] flex items-center justify-center gap-1"
+                  className="py-1.5 px-1 rounded bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)] flex items-center justify-center gap-1"
                 >
-                  {copiedBOM ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3 text-[#38e1ff]" />}
+                  {copiedBOM ? <Check className="size-3 text-[var(--ok)]" /> : <Copy className="size-3 text-[var(--accent)]" />}
                   <span>{copiedBOM ? "Copied" : "Copy"}</span>
                 </button>
                 <button
                   type="button"
                   disabled={!photo || pdfExporting}
                   onClick={handleExportPdf}
-                  className="py-1.5 px-1 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] disabled:opacity-40 text-[9.5px] font-mono text-[#f3eee9] flex items-center justify-center gap-1"
+                  className="py-1.5 px-1 rounded bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--edge)] disabled:opacity-40 text-[12px] font-sans text-[var(--text)] flex items-center justify-center gap-1"
                 >
-                  <FileText className="size-3 text-[#ffab3d]" />
+                  <FileText className="size-3 text-[var(--accent)]" />
                   <span>{pdfExporting ? "..." : "PDF"}</span>
                 </button>
                 <button
                   type="button"
                   disabled={!photo}
                   onClick={handleCreateShare}
-                  className="py-1.5 px-1 rounded bg-[#38e1ff] hover:bg-[#38e1ff]/90 disabled:opacity-40 text-[#121013] text-[9.5px] font-mono font-bold flex items-center justify-center gap-1"
+                  className="py-1.5 px-1 rounded bg-[var(--accent)] hover:bg-[var(--accent)]/90 disabled:opacity-40 text-[var(--bg)] text-[12px] font-sans font-bold flex items-center justify-center gap-1"
                 >
                   <Share2 className="size-3" />
                   <span>Share</span>
@@ -1469,8 +1474,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               </div>
 
               {shareInfo && (
-                <div className="rounded bg-[#1c191d] border border-[#38e1ff]/40 p-1.5 space-y-1 text-[9px] font-mono">
-                  <div className="flex items-center justify-between text-[#38e1ff]">
+                <div className="rounded bg-[var(--panel)] border border-[var(--accent)]/40 p-1.5 space-y-1 text-[12px] font-sans">
+                  <div className="flex items-center justify-between text-[var(--accent)]">
                     <span>View-only link copied!</span>
                     <button
                       type="button"
@@ -1479,7 +1484,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         revokeShareLink(shareInfo.id);
                         setShareInfo(null);
                       }}
-                      className="text-rose-400 hover:underline"
+                      className="text-[var(--bad)] hover:underline"
                     >
                       Revoke
                     </button>
@@ -1488,7 +1493,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     href={shareInfo.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block truncate text-[#a59f99] underline hover:text-white"
+                    className="block truncate text-[var(--text-2)] underline hover:text-white"
                   >
                     {shareInfo.url}
                   </a>
@@ -1498,11 +1503,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           </div>
         ) : (
           <div className="text-center py-8 space-y-2">
-            <p className="text-[11px] font-mono text-[#8c8681]">[No display selected]</p>
+            <p className="text-[12px] font-sans text-[var(--text-2)]">[No display selected]</p>
             <button
               type="button"
               onClick={onAddLedScreen}
-              className="px-3 py-1.5 rounded-md bg-[#38e1ff] text-[#121013] font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 mx-auto"
+              className="px-3 py-1.5 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] font-sans text-[12px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 mx-auto"
             >
               <Plus className="size-3" />
               <span>Add Display</span>
@@ -1513,16 +1518,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
       {/* Hardware Catalog Manager Modal (Add / Edit / Import / Export JSON & CSV) */}
       {showCatalogModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1c191d] border border-[#2d2830] rounded-xl max-w-lg w-full p-5 text-[#f3eee9] shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] max-w-lg w-full p-5 text-[var(--text)] space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="font-mono font-bold text-sm uppercase text-[#38e1ff]">
+              <h3 className="font-sans font-bold text-sm uppercase text-[var(--accent)]">
                 Dealer Hardware Catalog ({catalog.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCatalogModal(false)}
-                className="text-xs font-mono text-[#8c8681] hover:text-white"
+                className="text-[13px] font-sans text-[var(--text-2)] hover:text-white"
               >
                 Close
               </button>
@@ -1558,7 +1563,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => catalogImportRef.current?.click()}
-                className="px-2.5 py-1 rounded bg-[#252227] border border-[#2d2830] text-[10px] font-mono hover:border-[#38e1ff]"
+                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
               >
                 Import JSON / CSV
               </button>
@@ -1573,7 +1578,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="px-2.5 py-1 rounded bg-[#252227] border border-[#2d2830] text-[10px] font-mono hover:border-[#38e1ff]"
+                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
               >
                 Export JSON
               </button>
@@ -1588,7 +1593,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="px-2.5 py-1 rounded bg-[#252227] border border-[#2d2830] text-[10px] font-mono hover:border-[#38e1ff]"
+                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
               >
                 Export CSV
               </button>
@@ -1599,25 +1604,25 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   saveCatalog(DEFAULT_CATALOG);
                   setCatalogStatus("Reset to typical defaults.");
                 }}
-                className="px-2.5 py-1 rounded bg-[#252227] border border-[#2d2830] text-[10px] font-mono text-[#ffab3d]"
+                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans text-[var(--accent)]"
               >
                 Reset Defaults
               </button>
             </div>
 
             {catalogStatus && (
-              <div className="text-[10px] font-mono text-[#38e1ff]">{catalogStatus}</div>
+              <div className="text-[12px] font-sans text-[var(--accent)]">{catalogStatus}</div>
             )}
 
             <div className="space-y-1.5">
               {catalog.map((p) => (
                 <div
                   key={p.id}
-                  className="p-2 rounded bg-[#110f13] border border-[#2d2830] text-[10px] font-mono flex items-center justify-between gap-2"
+                  className="p-2 rounded bg-[var(--bg)] border border-[var(--edge)] text-[12px] font-sans flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-bold text-[#f3eee9] truncate">{p.name}</div>
-                    <div className="text-[#8c8681]">
+                    <div className="font-bold text-[var(--text)] truncate">{p.name}</div>
+                    <div className="text-[var(--text-2)]">
                       {p.cabinetMm.w}×{p.cabinetMm.h}mm · {p.cabinetPx.w}×{p.cabinetPx.h}px · P{p.pitchMm.toFixed(2)} · {p.nits} nits · {p.ip}
                     </div>
                   </div>
@@ -1633,7 +1638,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         setCatalog(updated);
                         saveCatalog(updated);
                       }}
-                      className="bg-[#1c191d] border border-[#2d2830] rounded px-1 py-0.5 text-[9px]"
+                      className="bg-[var(--panel)] border border-[var(--edge)] rounded px-1 py-0.5 text-[12px]"
                     >
                       <option value="indoor">indoor</option>
                       <option value="outdoor">outdoor</option>
@@ -1651,7 +1656,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         setCatalog(updated);
                         saveCatalog(updated);
                       }}
-                      className="w-14 bg-[#1c191d] border border-[#2d2830] rounded px-1 py-0.5 text-[9px] text-right"
+                      className="w-14 bg-[var(--panel)] border border-[var(--edge)] rounded px-1 py-0.5 text-[12px] text-right"
                       title="Nits"
                     />
                   </div>

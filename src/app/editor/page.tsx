@@ -296,75 +296,70 @@ export default function EditorPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#121013] text-[#f3eee9] font-sans selection:bg-[#38e1ff]/30">
+    <div className="editor-theme dark flex flex-col h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--text)] font-sans text-[14px]">
       {/* Top Navigation Bar */}
-      <header className="h-11 border-b border-[#2d2830] bg-[#161418] px-3.5 flex items-center justify-between z-20 font-sans">
-        <div className="flex items-center gap-2.5">
+      <header className="min-h-[52px] border-b border-[var(--edge)] bg-[var(--panel)] px-4 flex items-center justify-between z-20">
+        <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="flex items-center gap-1.5 text-[#8c8681] hover:text-[#f3eee9] transition-colors text-xs font-mono font-medium mr-1"
+            className="min-h-[40px] px-2 flex items-center gap-1.5 text-[var(--text-2)] hover:text-[var(--text)] transition-colors duration-150 text-[13px] font-medium rounded-[6px]"
           >
-            <ArrowLeft className="size-3" />
+            <ArrowLeft className="size-4" strokeWidth={1.5} />
             <span>Home</span>
           </Link>
 
-          <div className="h-3.5 w-px bg-[#2d2830]" />
+          <div className="h-4 w-px bg-[var(--edge)]" />
 
-          <div className="flex items-center gap-2">
-            <div className="size-5 rounded-full border border-[#38e1ff]/70 bg-[#38e1ff]/10 flex items-center justify-center relative shadow-[0_0_8px_#38e1ff]">
-              <div className="w-2.5 h-[2px] bg-[#38e1ff] rounded-full" />
-            </div>
-            <h1 className="text-xs font-black tracking-tight uppercase font-mono text-[#f3eee9] flex items-center gap-1.5">
-              <span>LEDVIEW</span>
-              <span className="text-[10px] text-[#8c8681] font-normal lowercase tracking-normal">
-                studio
-              </span>
-            </h1>
-          </div>
+          <h1 className="text-[14px] font-semibold tracking-tight text-[var(--text)] flex items-center gap-2">
+            <span>LEDVIEW</span>
+          </h1>
 
-          <div className="h-3.5 w-px bg-[#2d2830] mx-0.5" />
+          <div className="h-4 w-px bg-[var(--edge)]" />
 
           {/* Undo / Redo Buttons */}
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={!canUndo}
               onClick={undo}
-              className="p-1 rounded hover:bg-[#252227] disabled:opacity-30 text-[#a59f99] hover:text-white transition-colors"
+              className="min-h-[40px] min-w-[40px] p-2 rounded-[6px] hover:bg-[var(--raised)] disabled:opacity-40 text-[var(--text-2)] hover:text-[var(--text)] transition-colors duration-150 flex items-center justify-center"
               title="Undo (Ctrl+Z)"
+              aria-label="Undo (Ctrl+Z)"
             >
-              <Undo2 className="size-3.5" />
+              <Undo2 className="size-4" strokeWidth={1.5} />
             </button>
             <button
               type="button"
               disabled={!canRedo}
               onClick={redo}
-              className="p-1 rounded hover:bg-[#252227] disabled:opacity-30 text-[#a59f99] hover:text-white transition-colors"
+              className="min-h-[40px] min-w-[40px] p-2 rounded-[6px] hover:bg-[var(--raised)] disabled:opacity-40 text-[var(--text-2)] hover:text-[var(--text)] transition-colors duration-150 flex items-center justify-center"
               title="Redo (Ctrl+Y)"
+              aria-label="Redo (Ctrl+Y)"
             >
-              <Redo2 className="size-3.5" />
+              <Redo2 className="size-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowDemoModal(true)}
-            className="hidden sm:flex h-6 px-2 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] text-[10px] font-mono text-[#38e1ff] items-center gap-1"
+            className="hidden sm:flex min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] items-center gap-1.5"
             title="Watch 90-second walkthrough"
           >
-            <PlayCircle className="size-3" />
+            <PlayCircle className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
             <span>90s Demo</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowHelpModal(true)}
-            className="h-6 w-6 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] text-[#a59f99] hover:text-white flex items-center justify-center"
+            className="min-h-[40px] min-w-[40px] rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)] flex items-center justify-center"
             title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts (?)"
           >
-            <HelpCircle className="size-3.5" />
+            <HelpCircle className="size-4" strokeWidth={1.5} />
           </button>
 
           {hasAutosavedProject && !background && screens.length === 0 && (
@@ -372,10 +367,10 @@ export default function EditorPage() {
               variant="outline"
               size="sm"
               onClick={loadAutosavedProject}
-              className="h-6 text-[10.5px] font-mono border-[#ffab3d]/50 bg-[#ffab3d]/10 hover:bg-[#ffab3d]/20 text-[#ffab3d] font-bold px-2.5 rounded"
+              className="text-[13px] border-[var(--accent)] text-[var(--accent)]"
               title="Resume previously autosaved scene"
             >
-              <RotateCcw className="size-2.5 mr-1" />
+              <RotateCcw className="size-4 mr-1" strokeWidth={1.5} />
               Resume
             </Button>
           )}
@@ -395,10 +390,10 @@ export default function EditorPage() {
           <button
             type="button"
             onClick={() => projectFileInputRef.current?.click()}
-            className="h-6 px-2.5 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] text-[10px] font-mono text-[#a59f99] hover:text-[#f3eee9] flex items-center gap-1 transition-colors"
+            className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] flex items-center gap-1.5 transition-colors duration-150"
             title="Open an existing .ledview project file"
           >
-            <FolderOpen className="size-3 text-[#38e1ff]" />
+            <FolderOpen className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
             <span>Open</span>
           </button>
 
@@ -406,24 +401,24 @@ export default function EditorPage() {
             type="button"
             disabled={!background && screens.length === 0}
             onClick={() => saveProjectToFile()}
-            className="h-6 px-2.5 rounded bg-[#1c191d] hover:bg-[#252227] border border-[#2d2830] text-[10px] font-mono text-[#a59f99] hover:text-[#f3eee9] disabled:opacity-40 flex items-center gap-1 transition-colors"
+            className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] disabled:opacity-40 flex items-center gap-1.5 transition-colors duration-150"
             title="Save scene to .ledview file & browser storage"
           >
-            <Save className="size-3 text-[#38e1ff]" />
+            <Save className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
             <span>Save</span>
           </button>
 
-          <div className="h-3.5 w-px bg-[#2d2830] mx-0.5" />
+          <div className="h-4 w-px bg-[var(--edge)] mx-0.5" />
 
           {error && (
             <button
               type="button"
               onClick={clearError}
-              className="text-[10px] font-mono text-rose-300 bg-rose-950/60 border border-rose-800/50 px-2 py-0.5 rounded flex items-center gap-1"
+              className="min-h-[40px] text-[13px] text-[var(--bad)] bg-[var(--raised)] border border-[var(--bad)] px-3 py-1 rounded-[6px] flex items-center gap-1.5"
               title="Click to dismiss"
             >
               <span>{error}</span>
-              <X className="size-2.5" />
+              <X className="size-4" strokeWidth={1.5} />
             </button>
           )}
 
@@ -530,19 +525,19 @@ export default function EditorPage() {
 
       {/* Keyboard Shortcuts (?) Modal */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1c191d] border border-[#2d2830] rounded-xl max-w-md w-full p-5 text-[#f3eee9] shadow-2xl space-y-3 font-mono text-xs">
-            <div className="flex items-center justify-between border-b border-[#2d2830] pb-2">
-              <h3 className="font-bold uppercase text-[#38e1ff]">Studio Shortcuts</h3>
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] max-w-md w-full p-5 text-[var(--text)] space-y-3 text-[13px]">
+            <div className="flex items-center justify-between border-b border-[var(--edge)] pb-2">
+              <h3 className="font-semibold text-[15px] text-[var(--text)]">Studio Shortcuts</h3>
               <button
                 type="button"
                 onClick={() => setShowHelpModal(false)}
-                className="text-[#8c8681] hover:text-white"
+                className="min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--text)] hover:opacity-90 text-[13px]"
               >
                 Close
               </button>
             </div>
-            <div className="space-y-1.5 text-[11px]">
+            <div className="space-y-1.5 text-[13px]">
               {[
                 ["Space + Drag", "Pan around site photo"],
                 ["Mouse Wheel", "Zoom canvas view"],
@@ -553,9 +548,9 @@ export default function EditorPage() {
                 ["Delete / Backspace", "Remove selected screen"],
                 ["?", "Toggle this shortcuts sheet"],
               ].map(([k, desc]) => (
-                <div key={k} className="flex justify-between py-1 border-b border-[#2d2830]/60">
-                  <span className="text-[#38e1ff] font-bold">{k}</span>
-                  <span className="text-[#a59f99]">{desc}</span>
+                <div key={k} className="flex justify-between py-1.5 border-b border-[var(--edge)]">
+                  <span className="spec-num text-[var(--accent)] font-medium">{k}</span>
+                  <span className="text-[var(--text-2)]">{desc}</span>
                 </div>
               ))}
             </div>
@@ -565,35 +560,35 @@ export default function EditorPage() {
 
       {/* 90-Second Demo Walkthrough Modal */}
       {showDemoModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1c191d] border border-[#2d2830] rounded-xl max-w-md w-full p-5 text-[#f3eee9] shadow-2xl space-y-3 font-sans text-xs">
-            <div className="flex items-center justify-between border-b border-[#2d2830] pb-2">
-              <h3 className="font-mono font-bold uppercase text-[#38e1ff]">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] max-w-md w-full p-5 text-[var(--text)] space-y-3 text-[14px]">
+            <div className="flex items-center justify-between border-b border-[var(--edge)] pb-2">
+              <h3 className="font-semibold text-[15px] text-[var(--text)]">
                 90-Second Dealer Quickstart
               </h3>
               <button
                 type="button"
                 onClick={() => setShowDemoModal(false)}
-                className="text-[#8c8681] hover:text-white font-mono"
+                className="min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--text)] hover:opacity-90 text-[13px]"
               >
                 Close
               </button>
             </div>
-            <ol className="space-y-2 text-[#d4cfc9] list-decimal pl-4 leading-relaxed">
+            <ol className="space-y-2 text-[var(--text-2)] list-decimal pl-5 leading-relaxed">
               <li>
-                <strong>Upload or try a sample photo</strong> on the center canvas.
+                <strong className="text-[var(--text)]">Upload or try a sample photo</strong> on the center canvas.
               </li>
               <li>
-                <strong>Pick a topology</strong> (Flat, Curved, Column, L-Corner, or Custom Poly) and drag the corners onto the wall.
+                <strong className="text-[var(--text)]">Pick a screen shape</strong> and drag the corners onto the wall.
               </li>
               <li>
-                <strong>Set real-world scale</strong> in the Build Sheet by typing Width (mm) or drawing a reference line over a door/person.
+                <strong className="text-[var(--text)]">Set real-world scale</strong> in the Quote Sheet by typing Width (mm) or drawing a reference line over a door.
               </li>
               <li>
-                <strong>Select a product &amp; lighting</strong> to inspect real cabinets, power, weight, data ports, and nits washout.
+                <strong className="text-[var(--text)]">Select a product and lighting</strong> to inspect real cabinets, power, weight, data ports, and washout warnings.
               </li>
               <li>
-                <strong>Send to customer</strong> using Share Link (Day/Night + Before/After) or Export A4 PDF Proposal.
+                <strong className="text-[var(--text)]">Send to customer</strong> using Share Link or Export PDF Proposal.
               </li>
             </ol>
           </div>
