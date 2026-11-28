@@ -105,6 +105,7 @@ uniform float u_passType;
 uniform float u_bloomThreshold;
 uniform float u_bloomIntensity;
 uniform float u_uvPhase;
+uniform float u_isCylindrical;
 
 in vec2 v_uv;
 in vec3 v_camPos;
@@ -182,10 +183,19 @@ void main() {
     vec2 cabUv = wrappedUv * max(vec2(1.0), u_cabinetGrid);
     vec2 fw = max(fwidth(cabUv), vec2(0.00001));
     vec2 distToEdge = min(fract(cabUv), 1.0 - fract(cabUv)) / fw;
-    float innerMask = step(0.002, v_uv.x) * step(v_uv.x, 0.998) * step(0.002, v_uv.y) * step(v_uv.y, 0.998);
+    float xMask = u_isCylindrical > 0.5
+      ? step(0.02, v_camNorm.z)
+      : (step(0.002, v_uv.x) * step(v_uv.x, 0.998));
+    float innerMask = xMask * step(0.002, v_uv.y) * step(v_uv.y, 0.998);
     float seam = (1.0 - smoothstep(0.0, 1.15, min(distToEdge.x, distToEdge.y))) * innerMask;
     vec3 cyanSeam = vec3(56.0 / 255.0, 225.0 / 255.0, 1.0);
     rgb = mix(rgb, cyanSeam, seam * 0.45);
+  }
+
+  // Plain dark top/bottom edges for Round Column without circular end caps
+  if (u_isCylindrical > 0.5 && (v_uv.y < 0.015 || v_uv.y > 0.985)) {
+    rgb = vec3(17.0 / 255.0, 19.0 / 255.0, 24.0 / 255.0);
+    alpha = visMask;
   }
 
   if (u_passType > 0.5) {

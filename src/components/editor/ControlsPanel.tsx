@@ -69,6 +69,13 @@ import {
 import { computeArcSpec, type ArcDirection } from "@/lib/geometry/arcMath";
 import { solveSafeCurvedArcPose } from "@/lib/geometry/curvedPose";
 import {
+  clampEllipseOpenness,
+  computeColumnPhysicalModel,
+  defaultEllipseOpennessFromPhoto,
+  snapCircumferenceToCabinets,
+  snapDiameterToCabinets,
+} from "@/lib/geometry/columnMath";
+import {
   loadCatalog,
   saveCatalog,
   getProductById,
@@ -659,7 +666,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       }
       return;
     }
-    if (code === "curve_radius_tight") {
+    if (code === "curve_radius_tight" || code === "column_facet_angle_too_large") {
       const flex =
         catalog.find((p) => p.id === "typical-flexible-p125") ??
         DEFAULT_CATALOG.find((p) => p.id === "typical-flexible-p125");
@@ -1325,35 +1332,180 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
             {currentShape === "cylindrical" && selectedScreen.geometry.type === "cylindrical" && (() => {
               const cylGeom = selectedScreen.geometry;
               const spinDeg = Math.round(cylGeom.wrapAngleDeg ?? 0);
+              const openness = clampEllipseOpenness(
+                cylGeom.ellipseOpenness ??
+                  defaultEllipseOpennessFromPhoto(cylGeom.corners, photo?.height ?? 900)
+              );
+              const colModel = computeColumnPhysicalModel(
+                buildSheet.size.cols,
+                activeProduct.cabinetMm.w,
+                activeProduct
+              );
+
               return (
-                <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2">
+                <section
+                  data-testid="round-column-panel"
+                  className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5"
+                >
                   <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-semibold text-[var(--text)] flex items-center gap-1.5">
-                      <span>Column Spin</span>
-                      <InfoTooltip
-                        label="Column spin"
-                        text="Rotate artwork and cabinet seams horizontally around the column."
-                      />
+                    <span className="font-semibold text-[var(--text)]">Round column wrap</span>
+                    <span className="text-[13px] px-2 py-0.5 rounded-[6px] border border-[var(--edge)] bg-[var(--panel)] text-[var(--text-2)]">
+                      Visible side: Front half
                     </span>
-                    <span className="font-mono spec-num">{spinDeg}°</span>
                   </div>
-                  <input
-                    type="range"
-                    aria-label="Column spin angle in degrees"
-                    min={0}
-                    max={360}
-                    step={5}
-                    value={spinDeg}
-                    onChange={(e) =>
-                      onUpdateScreen(selectedScreen.id, {
-                        geometry: {
-                          ...cylGeom,
-                          wrapAngleDeg: parseInt(e.target.value, 10),
-                        },
-                      })
-                    }
-                    className="w-full accent-[var(--accent)] cursor-pointer"
-                  />
+
+                  {/* Diameter & Circumference (snap to whole cabinets) */}
+                  <div className="grid grid-cols-2 gap-2 text-[13px]">
+                    <label className="space-y-1">
+                      <span className="text-[var(--text-2)] block">Circumference (mm)</span>
+                      <input
+                        type="number"
+                        data-testid="column-circumference-input"
+                        key={`circ-${Math.round(colModel.circumferenceMm)}`}
+                        defaultValue={Math.round(colModel.circumferenceMm)}
+                        min={activeProduct.cabinetMm.w * 3}
+                        step={activeProduct.cabinetMm.w}
+                        onBlur={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v) && v > 0) {
+                            const snapped = snapCircumferenceToCabinets(v, activeProduct.cabinetMm.w, 3);
+                            onUpdatePhysicalSpec?.(selectedScreen.id, {
+                              widthMm: snapped.snappedCircumferenceMm,
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        }}
+                        className="w-full min-h-[38px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <span className="text-[var(--text-2)] block">Diameter (mm)</span>
+                      <input
+                        type="number"
+                        data-testid="column-diameter-input"
+                        key={`diam-${Math.round(colModel.diameterMm)}`}
+                        defaultValue={Math.round(colModel.diameterMm)}
+                        min={150}
+                        step={50}
+                        onBlur={(e) => {
+                          const d = parseFloat(e.target.value);
+                          if (Number.isFinite(d) && d > 0) {
+                            const snapped = snapDiameterToCabinets(d, activeProduct.cabinetMm.w, 3);
+                            onUpdatePhysicalSpec?.(selectedScreen.id, {
+                              widthMm: snapped.snappedCircumferenceMm,
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        }}
+                        className="w-full min-h-[38px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Ellipse Openness (0 to 0.35) */}
+                  <div className="space-y-1 text-[13px]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--text-2)] flex items-center gap-1">
+                        <span>Ellipse openness</span>
+                        <InfoTooltip
+                          label="Ellipse openness"
+                          text="How round the top and bottom column edges appear from camera elevation (0 = flat edge, 0.35 = steep circle view)."
+                        />
+                      </span>
+                      <span className="font-mono spec-num text-[var(--accent)]">
+                        {openness.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="column-openness-slider"
+                      aria-label="Ellipse openness"
+                      min={0}
+                      max={0.35}
+                      step={0.01}
+                      value={openness}
+                      onChange={(e) =>
+                        onUpdateScreen(selectedScreen.id, {
+                          geometry: {
+                            ...cylGeom,
+                            ellipseOpenness: parseFloat(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full accent-[var(--accent)] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Spin (0 to 360 deg) */}
+                  <div className="space-y-1 text-[13px]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--text-2)] flex items-center gap-1">
+                        <span>Spin</span>
+                        <InfoTooltip
+                          label="Spin"
+                          text="Rotate the wrapped content and column seams smoothly 0 to 360 degrees around the cylinder."
+                        />
+                      </span>
+                      <span className="font-mono spec-num">{spinDeg}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="column-spin-slider"
+                      aria-label="Column spin angle in degrees"
+                      min={0}
+                      max={360}
+                      step={5}
+                      value={spinDeg}
+                      onChange={(e) =>
+                        onUpdateScreen(selectedScreen.id, {
+                          geometry: {
+                            ...cylGeom,
+                            wrapAngleDeg: parseInt(e.target.value, 10),
+                          },
+                        })
+                      }
+                      className="w-full accent-[var(--accent)] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Column polygon geometry summary + facet angle warning */}
+                  <div className="grid grid-cols-3 gap-1.5 text-[13px] font-mono spec-num bg-[var(--panel)] p-2 rounded-[6px] border border-[var(--edge)]">
+                    <div>
+                      <span className="text-[var(--text-2)] block">CIRCUMF.</span>
+                      <span>{(colModel.circumferenceMm / 1000).toFixed(2)} m</span>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-2)] block">DIAMETER</span>
+                      <span>{(colModel.diameterMm / 1000).toFixed(2)} m</span>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-2)] block">ANG/CAB</span>
+                      <span className={colModel.exceedsFacetAngleLimit ? "text-[var(--warn)] font-bold" : "text-[var(--accent)]"}>
+                        {colModel.anglePerCabinetDeg.toFixed(1)}°
+                      </span>
+                    </div>
+                  </div>
+
+                  {colModel.exceedsFacetAngleLimit && (
+                    <div className="text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded-[6px] p-2 space-y-1.5">
+                      <div>
+                        Angle per cabinet ({colModel.anglePerCabinetDeg.toFixed(1)}°) exceeds {colModel.rigidLimitDeg}° limit for rigid cabinets.
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="switch-flexible-product-btn"
+                        onClick={() => applyWarningFix("column_facet_angle_too_large")}
+                        className="min-h-[40px] px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--accent)] text-[var(--accent)] text-[13px] font-medium cursor-pointer"
+                      >
+                        Switch to a flexible module product
+                      </button>
+                    </div>
+                  )}
                 </section>
               );
             })()}
@@ -1576,6 +1728,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     fixLabel = "Switch to an IP65 weatherproof cabinet";
                   } else if (w.code === "curve_radius_tight") {
                     fixLabel = "Switch to flexible curve module";
+                  } else if (w.code === "column_facet_angle_too_large") {
+                    fixLabel = "Switch to a flexible module product";
                   } else if (w.code === "pitch_too_coarse") {
                     fixLabel = "Switch to finer-pitch P1.95";
                   } else if (w.code === "content_aspect_crop" || w.code === "content_aspect_letterbox") {

@@ -43,10 +43,16 @@ export function renderAffineTriangle(
 
   ctx.transform(a, b, c, d, e, f);
   const iw = (image as HTMLImageElement).naturalWidth || (image as HTMLCanvasElement).width || 0;
-  ctx.drawImage(image, 0, 0);
-  if (iw > 0 && (u0 > iw || u1 > iw || u2 > iw)) {
-    // Continuous wrap tile across cylindrical U > 1.0 boundary
-    ctx.drawImage(image, iw, 0);
+  if (iw > 0) {
+    const minU = Math.min(u0, u1, u2);
+    const maxU = Math.max(u0, u1, u2);
+    const minTile = Math.floor(minU / iw);
+    const maxTile = Math.floor(maxU / iw);
+    for (let tile = minTile; tile <= maxTile; tile++) {
+      ctx.drawImage(image, tile * iw, 0);
+    }
+  } else {
+    ctx.drawImage(image, 0, 0);
   }
   ctx.restore();
 }

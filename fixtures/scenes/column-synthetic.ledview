@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "ledviewVersion": "2.0.0",
+  "name": "column-synthetic",
+  "savedAt": "2026-11-28T00:00:00.000Z",
+  "background": {
+    "id": "synthetic-grey",
+    "name": "synthetic-grey-1600x900.png",
+    "type": "image",
+    "width": 1600,
+    "height": 900,
+    "aspectRatio": 1.7777777778,
+    "dataUrl": "synthetic:grey"
+  },
+  "screens": [
+    {
+      "id": "screen-column-synthetic",
+      "name": "Synthetic Round Column",
+      "geometry": {
+        "type": "cylindrical",
+        "corners": {
+          "topLeft": { "x": 580, "y": 170 },
+          "topRight": { "x": 1020, "y": 170 },
+          "bottomRight": { "x": 1020, "y": 730 },
+          "bottomLeft": { "x": 580, "y": 730 }
+        },
+        "curveIntensity": 45,
+        "wrapAngleDeg": 30,
+        "ellipseOpenness": 0.24
+      },
+      "brightness": 100,
+      "blackLevel": 18,
+      "glow": 15,
+      "pitchMm": 1.25,
+      "physicalSpec": {
+        "widthMm": 3840,
+        "heightMm": 3840,
+        "pitchMm": 1.25
+      },
+      "productId": "typical-flexible-p125",
+      "showCabinetGrid": true,
+      "lightingEnv": "indoor_windows",
+      "scaleBadge": "Scale: synthetic column reference",
+      "scaleSource": "reference",
+      "visible": true,
+      "opacity": 0.95,
+      "content": null
+    }
+  ]
+}

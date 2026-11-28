@@ -254,10 +254,20 @@ function checkAllNumbersFinite(
       const c = getScreenCorners(geom);
       // Compare 4 corners of vertex grid (for quad: idx 0=TL, 1=TR, 2=BR, 3=BL; for strip uSegs: row0=0..uSegs, row1=stride..stride+uSegs)
       const isQuad = vCount === 4;
+      let trIdx = 1;
+      let blIdx = Math.max(0, vCount - 1);
+      if (!isQuad) {
+        trIdx = 0;
+        for (let vi = 0; vi < vCount; vi++) {
+          const vCoord = w.uvs[vi * 2 + 1];
+          if (Math.abs(vCoord) < 1e-4) trIdx = vi;
+          if (Math.abs(vCoord - 1) < 1e-4 && blIdx === vCount - 1) blIdx = vi;
+        }
+      }
       const topLeftIdx = 0;
-      const topRightIdx = isQuad ? 1 : vCount / 2 - 1;
+      const topRightIdx = isQuad ? 1 : trIdx;
       const botRightIdx = isQuad ? 2 : vCount - 1;
-      const botLeftIdx = isQuad ? 3 : vCount / 2;
+      const botLeftIdx = isQuad ? 3 : blIdx;
 
       const checks: [string, Point, number][] = [
         ["TL", c.topLeft, topLeftIdx],

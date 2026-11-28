@@ -62,9 +62,11 @@ export interface CurvedGeometry {
 export interface CylindricalGeometry {
   type: "cylindrical";
   corners: CornerPoints;
-  curveIntensity: number; // 0 to 100, default 45
+  curveIntensity: number; // 0 to 100, legacy / visual scale
   radiusMm?: number;
   wrapAngleDeg?: number;
+  /** Elliptical rim openness k in [0, 0.35] governing top/bottom curve height relative to half-width r */
+  ellipseOpenness?: number;
 }
 
 /**

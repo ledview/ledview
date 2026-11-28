@@ -12,6 +12,7 @@ const EXPORTS_DIR = path.join(ROOT, "exports");
 const PORT = Number(process.env.GOLDEN_PORT || 3112);
 const BASE_URL = process.env.LEDVIEW_URL || `http://127.0.0.1:${PORT}`;
 const UPDATE_MODE = process.argv.includes("--update");
+const ONLY_ARG = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
 const MAX_DIFF_PCT = 0.5;
 
 async function waitForServer(url, timeoutMs = 20000) {
@@ -152,7 +153,7 @@ async function main() {
 
   const sceneFiles = fs
     .readdirSync(SCENES_DIR)
-    .filter((f) => f.endsWith(".ledview"))
+    .filter((f) => f.endsWith(".ledview") && (!ONLY_ARG || f.replace(/\.ledview$/, "") === ONLY_ARG))
     .sort();
 
   if (sceneFiles.length === 0) {

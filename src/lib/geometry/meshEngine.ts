@@ -5,6 +5,12 @@ import { generateCurvedMesh } from "./curved";
 import { generateCylindricalMesh } from "./cylindrical";
 import { generateLShapeMesh, getLShapeBounds } from "./lshape";
 import { generateCustomPolygonMesh, getCustomPolygonBounds } from "./custom";
+import {
+  buildColumnSubdivisionAnglesDeg,
+  clampEllipseOpenness,
+  defaultEllipseOpennessFromPhoto,
+  evaluateColumnSilhouettePoint,
+} from "./columnMath";
 
 export interface MeshCameraContext {
   imageWidthPx?: number;
@@ -73,7 +79,10 @@ export function generateMeshForGeometry(
         camCtx?.imageWidthPx,
         camCtx?.imageHeightPx,
         camCtx?.focal35mm,
-        camCtx?.lensSource
+        camCtx?.lensSource,
+        cols ?? 8,
+        rows ?? 5,
+        geom.ellipseOpenness
       );
     }
 
@@ -348,7 +357,37 @@ export function getGeometryGridLines(
     return lines;
   }
 
-  // For curved and cylindrical, sample real cols x rows division polylines across the 3D mesh
+  if (geom.type === "cylindrical") {
+    const lines: number[][] = [];
+    const openness = clampEllipseOpenness(
+      geom.ellipseOpenness ?? defaultEllipseOpennessFromPhoto(geom.corners, camCtx?.imageHeightPx ?? 900)
+    );
+    const { phisDeg, cabinetSeamAnglesDeg } = buildColumnSubdivisionAnglesDeg(
+      safeCols,
+      geom.wrapAngleDeg ?? 0
+    );
+
+    // Vertical column seam lines at exact cylinder meridian angles (follow spin & cosine compression)
+    for (const seamPhi of cabinetSeamAnglesDeg) {
+      const pTop = evaluateColumnSilhouettePoint(geom.corners, openness, seamPhi, 0);
+      const pBot = evaluateColumnSilhouettePoint(geom.corners, openness, seamPhi, 1);
+      lines.push([pTop.x, pTop.y, pBot.x, pBot.y]);
+    }
+
+    // Horizontal row seam arcs matching elliptical column curvature
+    for (let r = 1; r < safeRows; r++) {
+      const v = r / safeRows;
+      const pts: number[] = [];
+      for (const phiDeg of phisDeg) {
+        const pt = evaluateColumnSilhouettePoint(geom.corners, openness, phiDeg, v);
+        pts.push(pt.x, pt.y);
+      }
+      lines.push(pts);
+    }
+    return lines;
+  }
+
+  // For curved, sample real cols x rows division polylines across the 3D mesh
   const mesh = generateMeshForGeometry(geom, safeCols, safeRows, camCtx?.cabW, camCtx?.cabH, camCtx);
   const lines: number[][] = [];
   const firstRowEnd = mesh.uvs.findIndex((uv) => uv.y > 0);

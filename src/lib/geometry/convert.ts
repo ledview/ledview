@@ -76,6 +76,8 @@ export function convertScreenGeometry(
         type: "cylindrical",
         corners: baseCorners,
         curveIntensity: 45,
+        wrapAngleDeg: 0,
+        ellipseOpenness: 0.14,
       };
 
     case "custom": {

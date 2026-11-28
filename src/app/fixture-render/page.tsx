@@ -67,24 +67,47 @@ export default function FixtureRenderPage() {
         await document.fonts.ready;
       }
 
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.src = doc.background?.dataUrl || "";
-      await img.decode();
+      let bg: MediaAsset;
+      if (doc.background?.dataUrl === "synthetic:grey") {
+        const w = doc.background?.width || 1600;
+        const h = doc.background?.height || 900;
+        const bgCanvas = document.createElement("canvas");
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        const bctx = bgCanvas.getContext("2d")!;
+        bctx.fillStyle = "#B4B2AE";
+        bctx.fillRect(0, 0, w, h);
+        bg = {
+          id: "fixture-bg-synthetic",
+          name: doc.background?.name || "synthetic-grey.png",
+          type: "image",
+          file: null as unknown as File,
+          url: "synthetic:grey",
+          element: bgCanvas as unknown as HTMLImageElement,
+          width: w,
+          height: h,
+          aspectRatio: w / Math.max(1, h),
+        };
+      } else {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = doc.background?.dataUrl || "";
+        await img.decode();
 
-      const w = img.naturalWidth || doc.background?.width || 1600;
-      const h = img.naturalHeight || doc.background?.height || 900;
-      const bg: MediaAsset = {
-        id: "fixture-bg",
-        name: doc.background?.name || "fixture.jpg",
-        type: "image",
-        file: null as unknown as File,
-        url: img.src,
-        element: img,
-        width: w,
-        height: h,
-        aspectRatio: w / Math.max(1, h),
-      };
+        const w = img.naturalWidth || doc.background?.width || 1600;
+        const h = img.naturalHeight || doc.background?.height || 900;
+        bg = {
+          id: "fixture-bg",
+          name: doc.background?.name || "fixture.jpg",
+          type: "image",
+          file: null as unknown as File,
+          url: img.src,
+          element: img,
+          width: w,
+          height: h,
+          aspectRatio: w / Math.max(1, h),
+        };
+      }
 
       const screens = doc.screens.map((s) => deserializeScreenConfig(s, null));
       const targetW = opts?.targetWidth ?? bg.width;

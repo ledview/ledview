@@ -4,6 +4,12 @@ import { computeIntrinsics, type CameraIntrinsics } from "../../camera/intrinsic
 import { solveLCornerPose, solvePlanePose } from "../../camera/planePose";
 import { projectPoint, type RotationMatrix, type Vec3 } from "../../camera/project";
 import { solveSafeCurvedArcPose } from "../../geometry/curvedPose";
+import {
+  buildColumnSubdivisionAnglesDeg,
+  clampEllipseOpenness,
+  defaultEllipseOpennessFromPhoto,
+  evaluateColumnSilhouettePoint,
+} from "../../geometry/columnMath";
 import { getGeometryBounds, getGeometryPolygonPoints } from "../../geometry/meshEngine";
 import type { WebGLScreenGeometryData, WebGLWingMesh } from "./types";
 
@@ -206,123 +212,65 @@ function buildCurvedWing(
 
 function buildCylindricalWing(
   geom: Extract<ScreenGeometry, { type: "cylindrical" }>,
+  cols: number,
   rows: number,
-  cabH: number,
-  K: CameraIntrinsics,
-  lockFocal: boolean
+  K: CameraIntrinsics
 ): WebGLWingMesh {
   const { corners } = geom;
-  const clamped = Math.max(5, Math.min(100, Math.abs(geom.curveIntensity ?? 45)));
-  const maxPhi = Math.PI / 2;
-  const R = geom.radiusMm && geom.radiusMm > 50 ? geom.radiusMm : 600;
-  const chordW = 2 * R;
-  const heightMm = Math.max(100, rows * cabH);
-
-  const solved = solvePlanePose(corners, chordW, heightMm, K, {
-    useRecoveredAspect: true,
-    lockFocal,
-  });
-
-  const chordH = solved.refHeightMm;
-  const projTL = projectPoint({ x: 0, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projTR = projectPoint({ x: chordW, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projBR = projectPoint({ x: chordW, y: 0, z: 0 }, solved.K, solved.R, solved.t);
-  const projBL = projectPoint({ x: 0, y: 0, z: 0 }, solved.K, solved.R, solved.t);
-
-  const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
-  const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };
-  const dBR = { x: corners.bottomRight.x - projBR.x, y: corners.bottomRight.y - projBR.y };
-  const dBL = { x: corners.bottomLeft.x - projBL.x, y: corners.bottomLeft.y - projBL.y };
-
-  const cornerSpanW = Math.max(
-    1,
-    Math.hypot(corners.topRight.x - corners.topLeft.x, corners.topRight.y - corners.topLeft.y)
+  const openness = clampEllipseOpenness(
+    geom.ellipseOpenness ?? defaultEllipseOpennessFromPhoto(corners, K.imageHeightPx)
   );
-  const cornerSpanH = Math.max(
-    1,
-    Math.hypot(corners.bottomLeft.x - corners.topLeft.x, corners.bottomLeft.y - corners.topLeft.y)
-  );
-  let effBulgeScale = Math.min(
-    0.35,
-    (Math.max(50, Math.abs(solved.t.z) * 0.22)) / Math.max(1, R),
-    (chordH * 0.25) / Math.max(1, R)
-  );
+  const spinDeg = geom.wrapAngleDeg ?? 0;
+  const { phisDeg } = buildColumnSubdivisionAnglesDeg(cols, spinDeg);
+  const uSegs = phisDeg.length - 1;
+  const vSegs = Math.max(4, Math.min(24, rows));
 
-  for (let shrinkPass = 0; shrinkPass < 5; shrinkPass++) {
-    const midPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: R * effBulgeScale }, solved.K, solved.R, solved.t);
-    const midPinX = (dTL.x + dTR.x + dBR.x + dBL.x) * 0.25;
-    const midPinY = (dTL.y + dTR.y + dBR.y + dBL.y) * 0.25;
-    const flatMidPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: 0 }, solved.K, solved.R, solved.t);
-    const dispX = Math.abs((midPt.x + midPinX) - (flatMidPt.x + midPinX));
-    const dispY = Math.abs((midPt.y + midPinY) - (flatMidPt.y + midPinY));
-    const midZc = solved.R.r1.z * (chordW / 2) + solved.R.r2.z * (chordH / 2) + solved.R.r3.z * (R * effBulgeScale) + solved.t.z;
-    if (
-      Number.isFinite(dispX) &&
-      Number.isFinite(dispY) &&
-      dispX <= cornerSpanW * 0.2 &&
-      dispY <= cornerSpanH * 0.16 &&
-      midZc > Math.max(80, Math.abs(solved.t.z) * 0.15)
-    ) {
-      break;
-    }
-    effBulgeScale *= 0.5;
-  }
-
-  const uSegs = Math.min(64, Math.max(24, Math.round(clamped / 2)));
-  const vertCount = (uSegs + 1) * 2;
+  const vertCount = (uSegs + 1) * (vSegs + 1);
   const positions3d = new Float32Array(vertCount * 3);
   const normals3d = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const pinOffsets = new Float32Array(vertCount * 2);
-  const indices = new Uint16Array(uSegs * 6);
+  const indices = new Uint16Array(uSegs * vSegs * 6);
 
-  for (let row = 0; row <= 1; row++) {
-    const v = row;
-    const y = (1 - v) * chordH;
+  const Z_CAM = 4000;
+
+  for (let row = 0; row <= vSegs; row++) {
+    const v = row / vSegs;
     for (let i = 0; i <= uSegs; i++) {
-      const u = i / uSegs;
-      const phi = (u * 2 - 1) * maxPhi;
-      const x = chordW / 2 + R * Math.sin(phi);
-      const z = R * effBulgeScale * Math.cos(phi);
+      const phiDeg = phisDeg[i];
+      const phiRad = (phiDeg * Math.PI) / 180;
+      const pt = evaluateColumnSilhouettePoint(corners, openness, phiDeg, v);
 
       const idx = row * (uSegs + 1) + i;
-      positions3d[idx * 3] = x;
-      positions3d[idx * 3 + 1] = y;
-      positions3d[idx * 3 + 2] = z;
+      positions3d[idx * 3] = ((pt.x - K.cx) / K.fx) * Z_CAM;
+      positions3d[idx * 3 + 1] = ((pt.y - K.cy) / K.fy) * Z_CAM;
+      positions3d[idx * 3 + 2] = Z_CAM;
 
-      normals3d[idx * 3] = Math.sin(phi);
+      normals3d[idx * 3] = Math.sin(phiRad);
       normals3d[idx * 3 + 1] = 0;
-      normals3d[idx * 3 + 2] = Math.cos(phi);
+      normals3d[idx * 3 + 2] = Math.cos(phiRad);
 
-      uvs[idx * 2] = u;
+      // Base u = phi / 360°; shader adds u_uvPhase = spin / 360° -> (phi + spin) / 360°
+      uvs[idx * 2] = phiDeg / 360;
       uvs[idx * 2 + 1] = v;
-
-      pinOffsets[idx * 2] =
-        (1 - u) * (1 - v) * dTL.x +
-        u * (1 - v) * dTR.x +
-        u * v * dBR.x +
-        (1 - u) * v * dBL.x;
-      pinOffsets[idx * 2 + 1] =
-        (1 - u) * (1 - v) * dTL.y +
-        u * (1 - v) * dTR.y +
-        u * v * dBR.y +
-        (1 - u) * v * dBL.y;
     }
   }
 
   let k = 0;
   const stride = uSegs + 1;
-  for (let i = 0; i < uSegs; i++) {
-    const v00 = i;
-    const v10 = i + 1;
-    const v01 = stride + i;
-    const v11 = stride + i + 1;
-    indices[k++] = v00;
-    indices[k++] = v10;
-    indices[k++] = v01;
-    indices[k++] = v10;
-    indices[k++] = v11;
-    indices[k++] = v01;
+  for (let row = 0; row < vSegs; row++) {
+    for (let i = 0; i < uSegs; i++) {
+      const v00 = row * stride + i;
+      const v10 = row * stride + (i + 1);
+      const v01 = (row + 1) * stride + i;
+      const v11 = (row + 1) * stride + (i + 1);
+      indices[k++] = v00;
+      indices[k++] = v10;
+      indices[k++] = v01;
+      indices[k++] = v10;
+      indices[k++] = v11;
+      indices[k++] = v01;
+    }
   }
 
   return {
@@ -331,9 +279,9 @@ function buildCylindricalWing(
     uvs,
     pinOffsets,
     indices,
-    K: solved.K,
-    R: solved.R,
-    t: solved.t,
+    K,
+    R: { r1: { x: 1, y: 0, z: 0 }, r2: { x: 0, y: 1, z: 0 }, r3: { x: 0, y: 0, z: 1 } },
+    t: { x: 0, y: 0, z: 0 },
   };
 }
 
@@ -438,7 +386,7 @@ export function buildWebGLScreenGeometry(
     wings = [res.wing];
     curveLimitedMessage = res.limitMessage;
   } else if (geometry.type === "cylindrical") {
-    wings = [buildCylindricalWing(geometry, rows, cabH, K, lockFocal)];
+    wings = [buildCylindricalWing(geometry, cols, rows, K)];
   } else if (geometry.type === "l-shape") {
     const ratio = Math.max(0.1, Math.min(0.9, geometry.splitRatio ?? 0.5));
     const leftW = Math.max(100, widthMm * ratio);

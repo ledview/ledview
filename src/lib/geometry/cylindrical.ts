@@ -1,95 +1,50 @@
 import type { Point, CornerPoints, LensSource } from "../../types/editor";
 import type { DeformableMesh } from "../../types/geometry";
-import { computeIntrinsics } from "../camera/intrinsics";
-import { solvePlanePose } from "../camera/planePose";
-import { projectPoint } from "../camera/project";
+import {
+  buildColumnSubdivisionAnglesDeg,
+  clampEllipseOpenness,
+  defaultEllipseOpennessFromPhoto,
+  evaluateColumnSilhouettePoint,
+} from "./columnMath";
 
 /**
- * Generates a pinned cylindrical front-half DeformableMesh matching user widest silhouette handles
- * (TL, TR, BR, BL at phi = +/-90 deg) with safe camera-space depth.
+ * Generates closed-form front-half (-90°..+90°) cylinder DeformableMesh:
+ * - x(phi) = cx + r*sin(phi)
+ * - y_top(phi) = y_top_center - k*r*cos(phi)
+ * - y_bottom(phi) = y_bottom_center - k*r*cos(phi)
+ * - Texture u = (phi + spin) / 360° wrapping continuously around full circumference
+ * - Back half hidden; each segment <= 12° and every cabinet seam falls on a column boundary.
  */
 export function generateCylindricalMesh(
   corners: CornerPoints,
-  curveIntensity: number = 45,
+  _curveIntensity: number = 45,
   _resolution: number = 8,
-  radiusMm?: number,
-  heightMm: number = 3000,
+  _radiusMm?: number,
+  _heightMm: number = 3000,
   wrapAngleDeg: number = 0,
-  imageWidthPx?: number,
+  _imageWidthPx?: number,
   imageHeightPx?: number,
-  focal35mm?: number,
-  lensSource?: LensSource
+  _focal35mm?: number,
+  _lensSource?: LensSource,
+  cols: number = 8,
+  rows: number = 5,
+  ellipseOpenness?: number
 ): DeformableMesh {
+  void _curveIntensity;
   void _resolution;
-  const clamped = Math.max(5, Math.min(100, Math.abs(curveIntensity)));
-  const maxPhi = Math.PI / 2; // Front visible half: -90° to +90°
-  const R = radiusMm && radiusMm > 50 ? radiusMm : 600;
-  const chordW = 2 * R;
+  void _radiusMm;
+  void _heightMm;
+  void _imageWidthPx;
+  void _focal35mm;
+  void _lensSource;
 
-  const estImgW =
-    imageWidthPx && imageWidthPx > 0
-      ? imageWidthPx
-      : Math.max(1600, corners.topRight.x * 1.25, corners.bottomRight.x * 1.25);
-  const estImgH =
-    imageHeightPx && imageHeightPx > 0
-      ? imageHeightPx
-      : Math.max(900, corners.bottomLeft.y * 1.25, corners.bottomRight.y * 1.25);
-  const K = computeIntrinsics(estImgW, estImgH, focal35mm ?? 26, lensSource ?? "assumed");
-  const pose = solvePlanePose(corners, chordW, Math.max(100, heightMm), K, {
-    useRecoveredAspect: true,
-    lockFocal: lensSource === "exif" || lensSource === "vanishing_lines",
-  });
-
-  const chordH = pose.refHeightMm;
-  const projTL = projectPoint({ x: 0, y: chordH, z: 0 }, pose.K, pose.R, pose.t);
-  const projTR = projectPoint({ x: chordW, y: chordH, z: 0 }, pose.K, pose.R, pose.t);
-  const projBR = projectPoint({ x: chordW, y: 0, z: 0 }, pose.K, pose.R, pose.t);
-  const projBL = projectPoint({ x: 0, y: 0, z: 0 }, pose.K, pose.R, pose.t);
-
-  const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
-  const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };
-  const dBR = { x: corners.bottomRight.x - projBR.x, y: corners.bottomRight.y - projBR.y };
-  const dBL = { x: corners.bottomLeft.x - projBL.x, y: corners.bottomLeft.y - projBL.y };
-
-  // Safe front protrusion depth kept safely in front of camera and proportional to corner span
-  const cornerSpanW = Math.max(
-    1,
-    Math.hypot(corners.topRight.x - corners.topLeft.x, corners.topRight.y - corners.topLeft.y)
+  const openness = clampEllipseOpenness(
+    ellipseOpenness ?? defaultEllipseOpennessFromPhoto(corners, imageHeightPx ?? 900)
   );
-  const cornerSpanH = Math.max(
-    1,
-    Math.hypot(corners.bottomLeft.x - corners.topLeft.x, corners.bottomLeft.y - corners.topLeft.y)
-  );
-  let effBulgeScale = Math.min(
-    0.35,
-    (Math.max(50, Math.abs(pose.t.z) * 0.22)) / Math.max(1, R),
-    (chordH * 0.25) / Math.max(1, R)
-  );
-
-  // Guard against oblique camera normal extruding cylinder mid-face sideways outside photo/quad span
-  for (let shrinkPass = 0; shrinkPass < 5; shrinkPass++) {
-    const midPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: R * effBulgeScale }, pose.K, pose.R, pose.t);
-    const midPinX = (dTL.x + dTR.x + dBR.x + dBL.x) * 0.25;
-    const midPinY = (dTL.y + dTR.y + dBR.y + dBL.y) * 0.25;
-    const flatMidPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: 0 }, pose.K, pose.R, pose.t);
-    const dispX = Math.abs((midPt.x + midPinX) - (flatMidPt.x + midPinX));
-    const dispY = Math.abs((midPt.y + midPinY) - (flatMidPt.y + midPinY));
-    const midZc = pose.R.r1.z * (chordW / 2) + pose.R.r2.z * (chordH / 2) + pose.R.r3.z * (R * effBulgeScale) + pose.t.z;
-    if (
-      Number.isFinite(dispX) &&
-      Number.isFinite(dispY) &&
-      dispX <= cornerSpanW * 0.2 &&
-      dispY <= cornerSpanH * 0.16 &&
-      midZc > Math.max(80, Math.abs(pose.t.z) * 0.15)
-    ) {
-      break;
-    }
-    effBulgeScale *= 0.5;
-  }
-
-  const uSegs = Math.min(64, Math.max(24, Math.round(clamped / 2)));
-  const vSegs = 12;
-  const spinPhase = (((wrapAngleDeg % 360) + 360) % 360) / 360;
+  const { phisDeg } = buildColumnSubdivisionAnglesDeg(cols, wrapAngleDeg);
+  const uSegs = phisDeg.length - 1;
+  const vSegs = Math.max(4, Math.min(24, rows * 2));
+  const spinNorm = ((wrapAngleDeg % 360) + 360) % 360;
 
   const vertices: Point[] = [];
   const uvs: Point[] = [];
@@ -97,28 +52,15 @@ export function generateCylindricalMesh(
 
   for (let j = 0; j <= vSegs; j++) {
     const v = j / vSegs;
-    const y = (1 - v) * chordH;
     for (let i = 0; i <= uSegs; i++) {
-      const u = i / uSegs;
-      const phi = (u * 2 - 1) * maxPhi;
-      const x = chordW / 2 + R * Math.sin(phi);
-      const z = R * effBulgeScale * Math.cos(phi);
-      const pt = projectPoint({ x, y, z }, pose.K, pose.R, pose.t);
-      const pinX =
-        (1 - u) * (1 - v) * dTL.x +
-        u * (1 - v) * dTR.x +
-        u * v * dBR.x +
-        (1 - u) * v * dBL.x;
-      const pinY =
-        (1 - u) * (1 - v) * dTL.y +
-        u * (1 - v) * dTR.y +
-        u * v * dBR.y +
-        (1 - u) * v * dBL.y;
+      const phiDeg = phisDeg[i];
+      const pt = evaluateColumnSilhouettePoint(corners, openness, phiDeg, v);
+      const u = (phiDeg + spinNorm) / 360;
       vertices.push({
-        x: Math.round((pt.x + pinX) * 10) / 10,
-        y: Math.round((pt.y + pinY) * 10) / 10,
+        x: Math.round(pt.x * 100) / 100,
+        y: Math.round(pt.y * 100) / 100,
       });
-      uvs.push({ x: u + spinPhase, y: v });
+      uvs.push({ x: u, y: v });
     }
   }
 

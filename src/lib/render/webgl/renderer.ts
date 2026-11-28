@@ -98,7 +98,7 @@ function serializeStructureKey(
     return `${base}:${geom.curveIntensity}:${geom.curveMode ?? ""}:${geom.radiusMm ?? ""}:${geom.arcDirection ?? ""}`;
   }
   if (geom.type === "cylindrical") {
-    return `${base}:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}`;
+    return `${base}:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}:${geom.ellipseOpenness ?? ""}`;
   }
   if (geom.type === "l-shape") {
     return `${base}:${geom.splitRatio ?? 0.5}`;
@@ -130,7 +130,7 @@ function serializeGeometryKey(
     geom.type === "curved"
       ? `:${geom.curveIntensity}:${geom.curveMode ?? ""}:${geom.radiusMm ?? ""}:${geom.arcDirection ?? ""}`
       : geom.type === "cylindrical"
-      ? `:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}`
+      ? `:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}:${geom.ellipseOpenness ?? ""}`
       : "";
   return `${geom.type}:${base}${curvedExtra}:${c.topLeft.x},${c.topLeft.y},${c.topRight.x},${c.topRight.y},${c.bottomRight.x},${c.bottomRight.y},${c.bottomLeft.x},${c.bottomLeft.y}`;
 }
@@ -835,6 +835,10 @@ export class WebGL2SceneRenderer {
         ? ((((screen.geometry.wrapAngleDeg ?? 0) % 360) + 360) % 360) / 360
         : 0;
     gl.uniform1f(gl.getUniformLocation(prog, "u_uvPhase"), uvPhase);
+    gl.uniform1f(
+      gl.getUniformLocation(prog, "u_isCylindrical"),
+      screen.geometry.type === "cylindrical" ? 1 : 0
+    );
     gl.uniform1f(gl.getUniformLocation(prog, "u_viewScale"), viewScale);
     gl.uniform2f(gl.getUniformLocation(prog, "u_panOffset"), panOffset.x, panOffset.y);
     gl.uniform2f(gl.getUniformLocation(prog, "u_viewport"), viewportW, viewportH);
@@ -1071,12 +1075,21 @@ export class WebGL2SceneRenderer {
       for (const w of rec.wings) {
         const wing = w.wing;
         const vCount = wing.positions3d.length / 3;
-        const cornerIndices =
-          wing.isScreenSpace
-            ? Array.from({ length: Math.max(0, vCount - 1) }, (_, idx) => idx + 1)
-            : vCount === 4
-            ? [0, 1, 2, 3]
-            : [0, vCount / 2 - 1, vCount - 1, vCount / 2];
+        let cornerIndices: number[];
+        if (wing.isScreenSpace) {
+          cornerIndices = Array.from({ length: Math.max(0, vCount - 1) }, (_, idx) => idx + 1);
+        } else if (vCount === 4) {
+          cornerIndices = [0, 1, 2, 3];
+        } else {
+          let trIdx = 0;
+          let blIdx = Math.max(0, vCount - 1);
+          for (let vi = 0; vi < vCount; vi++) {
+            const vCoord = wing.uvs[vi * 2 + 1];
+            if (Math.abs(vCoord) < 1e-4) trIdx = vi;
+            if (Math.abs(vCoord - 1) < 1e-4 && blIdx === vCount - 1) blIdx = vi;
+          }
+          cornerIndices = [0, trIdx, vCount - 1, blIdx];
+        }
 
         for (let vi = 0; vi < vCount; vi++) {
           const x = wing.positions3d[vi * 3];

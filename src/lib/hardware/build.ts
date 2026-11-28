@@ -19,6 +19,7 @@ import {
   type SparesAndBomSummary,
 } from "./distribution";
 import { SQFT_PER_SQM } from "../../config/units";
+import { computeColumnPhysicalModel } from "@/lib/geometry/columnMath";
 
 export type LightingEnvironment =
   | "indoor_dark"
@@ -647,6 +648,17 @@ export function computeBuild(input: BuildInput): BuildSheet {
       code: "curve_radius_tight",
       message: `Drawn curve radius (${drawnCurveRadiusM.toFixed(2)} m) is tighter than product minimum (${product.minCurveRadiusM} m).`,
     });
+  }
+
+  if (shape === "cylindrical") {
+    const colModel = computeColumnPhysicalModel(cols, product.cabinetMm.w, product);
+    if (colModel.exceedsFacetAngleLimit && colModel.rigidLimitDeg !== null) {
+      warnings.push({
+        severity: "warning",
+        code: "column_facet_angle_too_large",
+        message: `Column facet angle ${colModel.anglePerCabinetDeg.toFixed(1)}° exceeds ${colModel.rigidLimitDeg}° limit for rigid cabinets (${colModel.cols} around, Ø ${Math.round(colModel.diameterMm)} mm).`,
+      });
+    }
   }
 
   if (maxPowerLimitKw !== undefined && maxPowerLimitKw > 0 && maxKw > maxPowerLimitKw) {
