@@ -178,7 +178,10 @@ async function main() {
 
     console.log(`[JOURNEY] Completed sample dealer quote in ${clickCount} clicks, ${elapsedSec}s`);
     assert.ok(clickCount <= 12, `Dealer journey exceeded 12 clicks (${clickCount})`);
-    assert.ok(shareHref && shareHref.includes("/share?id="), `Invalid share URL: ${shareHref}`);
+    assert.ok(
+      shareHref && (/\/share\/[a-zA-Z0-9_-]{22,}/.test(shareHref) || shareHref.includes("/share?id=")),
+      `Invalid share URL: ${shareHref}`
+    );
 
     // Verify Photo Accuracy chip & "Why?" toggle
     await page.getByTestId("accuracy-why-btn").click();

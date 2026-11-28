@@ -12,7 +12,8 @@ import {
   type CurrencyCode,
   type UserSettings,
 } from "@/config/units";
-import { getPlanDefinition, type PlanTierId } from "@/config/plans";
+import type { PlanTierId } from "@/config/plans";
+import { canUseCustomLogo, shouldWatermarkExport } from "@/lib/billing/gating";
 import {
   loadDealerProfile,
   saveDealerProfile,
@@ -194,7 +195,8 @@ export function buildPdfProposalBytes(options: PdfProposalOptions): Uint8Array {
   const margin = 14;
   const contentW = pageW - margin * 2;
   const [accentR, accentG, accentB] = hexToRgb(dealerBranding.primaryColorHex || "#B85028");
-  const plan = getPlanDefinition(planTier);
+  const watermarkEnabled = shouldWatermarkExport(planTier);
+  const customLogoAllowed = canUseCustomLogo(planTier);
   const dateLabel = stampDate.toISOString().slice(0, 10);
 
   const addPageFooter = (pageLabel: string) => {
@@ -204,7 +206,7 @@ export function buildPdfProposalBytes(options: PdfProposalOptions): Uint8Array {
     const typStr = buildSheet.product.isTypical
       ? "Typical industry defaults — verify datasheet | "
       : "";
-    const watermarkStr = plan.limits.watermarkOnExports ? "Prepared with LedView Beta | " : "";
+    const watermarkStr = watermarkEnabled ? "Prepared with LedView Beta | " : "";
     doc.text(
       `${typStr}${accuracyLabel} | ${watermarkStr}${dealerBranding.quoteNumber || "LV"} · ${pageLabel}`,
       margin,
@@ -220,7 +222,7 @@ export function buildPdfProposalBytes(options: PdfProposalOptions): Uint8Array {
   doc.setFillColor(accentR, accentG, accentB);
   doc.rect(0, 25, pageW, 1.4, "F");
 
-  if (dealerBranding.logoDataUrl && dealerBranding.logoDataUrl.startsWith("data:image/")) {
+  if (customLogoAllowed && dealerBranding.logoDataUrl && dealerBranding.logoDataUrl.startsWith("data:image/")) {
     try {
       doc.addImage(dealerBranding.logoDataUrl, "PNG", margin, 4, 16, 16);
     } catch {

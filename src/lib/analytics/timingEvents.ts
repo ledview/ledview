@@ -1,10 +1,16 @@
 export type TimingMilestone =
   | "session_started"
+  | "photo_added"
+  | "screen_placed"
   | "first_screen_placed"
+  | "size_set"
   | "scale_set"
   | "product_chosen"
   | "cabinet_grid_toggled"
+  | "pdf_exported"
   | "share_created"
+  | "share_opened"
+  | "share_approved"
   | "export_completed";
 
 export interface TimingEventRecord {
@@ -27,7 +33,10 @@ export function startTimingSessionIfNeeded(): void {
   }
 }
 
-export function logTimingEvent(milestone: TimingMilestone): void {
+export function logTimingEvent(
+  milestone: TimingMilestone,
+  metadata?: Record<string, string | number | boolean>
+): void {
   if (typeof window === "undefined") return;
   try {
     startTimingSessionIfNeeded();
@@ -43,10 +52,28 @@ export function logTimingEvent(milestone: TimingMilestone): void {
       timestamp: new Date().toISOString(),
       elapsedSecFromStart,
     });
-    // Keep last 200 events
+    // Keep last 200 events locally
     window.localStorage.setItem(TIMING_STORAGE_KEY, JSON.stringify(existing.slice(-200)));
+
+    // Privacy-friendly non-blocking telemetry beacon (no filenames, no emails, no cost values)
+    const body = JSON.stringify({
+      milestone,
+      elapsedSecFromStart,
+      metadata: metadata ?? {},
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([body], { type: "application/json" });
+      navigator.sendBeacon("/api/analytics", blob);
+    } else if (typeof fetch === "function") {
+      void fetch("/api/analytics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
   } catch {
-    // ignore storage errors
+    // ignore storage/network errors
   }
 }
 

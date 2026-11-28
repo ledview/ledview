@@ -505,6 +505,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
         comparisonOptions: buildComparisonEntries(),
       });
       onChecklistAction?.("share");
+      logTimingEvent("pdf_exported");
       logTimingEvent("export_completed");
     } finally {
       setPdfExporting(false);
@@ -611,7 +612,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
   const handleCreateShare = async () => {
     if (!photo || !selectedScreen) return;
-    const { createShareLink } = await import("@/lib/share/shareStorage");
+    const { createShareLink, syncShareToServer } = await import("@/lib/share/shareStorage");
     const payload = createShareLink(
       photo,
       screens,
@@ -619,9 +620,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       `${selectedScreen.name} (${buildSheet.size.buildableWidthMm}×${buildSheet.size.buildableHeightMm} mm)`,
       selectedScreen.scaleBadge
     );
-    const url = `${window.location.origin}/share?id=${payload.id}`;
-    setShareInfo({ id: payload.id, url });
-    navigator?.clipboard?.writeText(url).catch(() => {});
+    const localUrl = `${window.location.origin}/share?id=${payload.id}`;
+    const synced = await syncShareToServer(payload);
+    const finalUrl = synced ? `${window.location.origin}/share/${synced.id}` : localUrl;
+    setShareInfo({ id: synced?.id ?? payload.id, url: finalUrl });
+    navigator?.clipboard?.writeText(finalUrl).catch(() => {});
     onChecklistAction?.("share");
     logTimingEvent("share_created");
   };

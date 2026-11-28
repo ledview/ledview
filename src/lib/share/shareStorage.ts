@@ -231,3 +231,65 @@ export function recordLocalShareDecision(
     window.localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(all));
   }
 }
+
+export async function syncShareToServer(
+  payload: SharePayload,
+  dealerEmail?: string
+): Promise<{ id: string; url: string } | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch("/api/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: payload.id,
+        dealerEmail,
+        payload: stripCostFields(payload),
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; id?: string; url?: string };
+    if (data.ok && data.id) {
+      return {
+        id: data.id,
+        url: data.url || `${window.location.origin}/share/${data.id}`,
+      };
+    }
+  } catch {
+    // Offline fallback stays local
+  }
+  return null;
+}
+
+export async function fetchShareById(id: string): Promise<{
+  status: "found" | "not_found" | "revoked" | "expired";
+  share: SharePayload | null;
+}> {
+  try {
+    const res = await fetch(`/api/share/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    });
+    if (res.status === 410) {
+      const body = (await res.json()) as { reason?: string };
+      return {
+        status: body.reason === "revoked" ? "revoked" : "expired",
+        share: null,
+      };
+    }
+    if (res.ok) {
+      const body = (await res.json()) as { ok?: boolean; share?: SharePayload };
+      if (body.ok && body.share) {
+        return { status: "found", share: body.share };
+      }
+    }
+  } catch {
+    // Fall back to local storage share
+  }
+  const local = getShareById(id);
+  if (!local) return { status: "not_found", share: null };
+  if (local.revoked) return { status: "revoked", share: local };
+  if (local.expiresAt && new Date(local.expiresAt).getTime() < Date.now()) {
+    return { status: "expired", share: local };
+  }
+  return { status: "found", share: local };
+}

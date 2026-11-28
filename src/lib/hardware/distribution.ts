@@ -538,6 +538,9 @@ const PRICING_KEYS = new Set([
   "pricePerSqFt",
   "pricePerSqM",
   "unitRate",
+  "unitPrice",
+  "pricePerUnit",
+  "pricing",
   "cabinetsCost",
   "sparesCost",
   "controllersCost",
@@ -551,6 +554,9 @@ const PRICING_KEYS = new Set([
   "pricingBasis",
   "taxNote",
   "price",
+  "currency",
+  "marginPct",
+  "discountAmount",
 ]);
 
 /**

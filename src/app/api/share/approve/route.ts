@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getEmailProvider } from "@/lib/email/provider";
+import { captureError } from "@/lib/monitoring/reporter";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
+import { recordServerShareApproval } from "@/lib/share/serverShareStore";
 
 const approveSchema = z.object({
   shareId: z.string().trim().min(4).max(128),
@@ -8,28 +12,10 @@ const approveSchema = z.object({
   comment: z.string().trim().max(1000).optional().default(""),
 });
 
-const approvalMemory = new Map<
-  string,
-  { decision: "approved" | "changes"; name: string; comment: string; submittedAt: string }
->();
-
-const ipHits = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipHits.get(ip);
-  if (!entry || entry.resetAt < now) {
-    ipHits.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 20) return false;
-  entry.count += 1;
-  return true;
-}
-
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "local";
-  if (!checkRateLimit(ip)) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`share:approve:${ip}`, 20, 60_000);
+  if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: "Too many approval requests. Please wait a minute." },
       { status: 429 }
@@ -52,10 +38,34 @@ export async function POST(req: NextRequest) {
       comment: parsed.data.comment,
       submittedAt: new Date().toISOString(),
     };
-    approvalMemory.set(parsed.data.shareId, record);
+
+    const stored = await recordServerShareApproval(parsed.data.shareId, record);
+    if (!stored.ok) {
+      return NextResponse.json(
+        { ok: false, error: `This share link is ${stored.status ?? "unavailable"}.` },
+        { status: 410 }
+      );
+    }
+
+    if (stored.dealerEmail) {
+      const origin =
+        process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ||
+        req.nextUrl.origin;
+      await getEmailProvider().sendShareApprovalNotification({
+        toEmail: stored.dealerEmail,
+        shareId: parsed.data.shareId,
+        shareTitle: stored.title || "LedView Proposal",
+        decision: record.decision,
+        reviewerName: record.name,
+        comment: record.comment,
+        submittedAt: record.submittedAt,
+        shareUrl: `${origin}/share/${parsed.data.shareId}`,
+      });
+    }
 
     return NextResponse.json({ ok: true, approval: record }, { status: 200 });
-  } catch {
+  } catch (err) {
+    captureError(err, { route: "/api/share/approve", action: "submit" });
     return NextResponse.json({ ok: false, error: "Invalid request payload." }, { status: 400 });
   }
 }

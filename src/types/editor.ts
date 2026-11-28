@@ -172,6 +172,7 @@ export interface SerializedLedScreenConfig {
 }
 
 export interface LedViewProject {
+  schemaVersion?: number;
   ledviewVersion: string;
   name: string;
   savedAt: string;

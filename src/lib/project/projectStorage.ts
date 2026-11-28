@@ -7,6 +7,74 @@ import type {
 } from "@/types/editor";
 
 const AUTOSAVE_KEY = "ledview_autosave_project";
+export const CURRENT_PROJECT_SCHEMA_VERSION = 2;
+
+/**
+ * Migrates v0 (unversioned) or v1 .ledview project documents forward to schemaVersion 2.
+ */
+export function migrateProjectDocument(raw: unknown): LedViewProject {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Invalid LedView project file format: expected object.");
+  }
+  const doc = raw as Partial<LedViewProject> & Record<string, unknown>;
+  if (!Array.isArray(doc.screens)) {
+    throw new Error("Invalid LedView project file format: missing screens list.");
+  }
+
+  const rawVersion =
+    typeof doc.schemaVersion === "number"
+      ? doc.schemaVersion
+      : typeof doc.ledviewVersion === "string" && doc.ledviewVersion.startsWith("2.")
+      ? 2
+      : 0;
+
+  if (rawVersion > CURRENT_PROJECT_SCHEMA_VERSION) {
+    throw new Error(
+      `Unsupported .ledview schemaVersion ${rawVersion}. Update LedView to open this file.`
+    );
+  }
+
+  const migratedScreens: SerializedLedScreenConfig[] = doc.screens.map((rawScreen, idx) => {
+    const s = rawScreen as Partial<SerializedLedScreenConfig>;
+    return {
+      id: typeof s.id === "string" && s.id.trim() ? s.id : `screen-${idx + 1}`,
+      name: typeof s.name === "string" && s.name.trim() ? s.name : `Screen ${idx + 1}`,
+      geometry: s.geometry as SerializedLedScreenConfig["geometry"],
+      brightness: typeof s.brightness === "number" ? s.brightness : 100,
+      blackLevel: typeof s.blackLevel === "number" ? s.blackLevel : 20,
+      rotation: typeof s.rotation === "number" ? s.rotation : 0,
+      tilt: typeof s.tilt === "number" ? s.tilt : 0,
+      glow: typeof s.glow === "number" ? s.glow : 15,
+      pitchMm: typeof s.pitchMm === "number" ? s.pitchMm : 1.9531,
+      physicalSpec: s.physicalSpec,
+      productId: typeof s.productId === "string" && s.productId ? s.productId : "typical-indoor-p195",
+      showCabinetGrid: s.showCabinetGrid ?? true,
+      lightingEnv: s.lightingEnv ?? "indoor_windows",
+      scaleBadge: s.scaleBadge ?? "Scale: not set",
+      scaleSource: s.scaleSource ?? "none",
+      statedViewingDistanceM: s.statedViewingDistanceM,
+      occlusionMasks: Array.isArray(s.occlusionMasks) ? s.occlusionMasks : [],
+      focal35mm: s.focal35mm,
+      lensSource: s.lensSource,
+      vanishingLines: s.vanishingLines,
+      referencePoints: s.referencePoints,
+      cameraConfidence: s.cameraConfidence ?? (rawVersion < 2 ? "medium" : undefined),
+      reprojectionRmsPx: s.reprojectionRmsPx,
+      visible: s.visible !== false,
+      opacity: typeof s.opacity === "number" ? s.opacity : 1.0,
+      content: s.content ?? null,
+    };
+  });
+
+  return {
+    schemaVersion: CURRENT_PROJECT_SCHEMA_VERSION,
+    ledviewVersion: "2.0.0",
+    name: typeof doc.name === "string" && doc.name.trim() ? doc.name : "LedView-Project",
+    savedAt: typeof doc.savedAt === "string" ? doc.savedAt : new Date().toISOString(),
+    background: (doc.background as SerializedMediaAsset | null) ?? null,
+    screens: migratedScreens,
+  };
+}
 
 /**
  * Converts a MediaAsset into a lightweight serialized object with base64 dataUrl.
@@ -236,7 +304,8 @@ export async function buildProjectDocument(
   );
 
   return {
-    ledviewVersion: "1.6.0",
+    schemaVersion: CURRENT_PROJECT_SCHEMA_VERSION,
+    ledviewVersion: "2.0.0",
     name: projectName,
     savedAt: new Date().toISOString(),
     background: serializedBg,
@@ -268,13 +337,8 @@ export function downloadProjectFile(project: LedViewProject): void {
  */
 export async function parseProjectFile(file: File): Promise<LedViewProject> {
   const text = await file.text();
-  const parsed = JSON.parse(text) as LedViewProject;
-
-  if (!parsed || !Array.isArray(parsed.screens)) {
-    throw new Error("Invalid LedView project file format: missing screens list.");
-  }
-
-  return parsed;
+  const parsed = JSON.parse(text) as unknown;
+  return migrateProjectDocument(parsed);
 }
 
 /**
@@ -303,10 +367,8 @@ export function loadProjectFromLocalStorage(): LedViewProject | null {
   try {
     const data = localStorage.getItem(AUTOSAVE_KEY);
     if (!data) return null;
-    const parsed = JSON.parse(data) as LedViewProject;
-    if (parsed && Array.isArray(parsed.screens)) {
-      return parsed;
-    }
+    const parsed = JSON.parse(data) as unknown;
+    return migrateProjectDocument(parsed);
   } catch (err) {
     console.warn("Failed to load from localStorage:", err);
   }

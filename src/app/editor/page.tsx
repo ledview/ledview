@@ -7,6 +7,7 @@ import { useEditor } from "@/hooks/useEditor";
 import { LeftSidebar } from "@/components/editor/LeftSidebar";
 import { ControlsPanel } from "@/components/editor/ControlsPanel";
 import { ExportButton } from "@/components/editor/ExportButton";
+import { AccountButton } from "@/components/editor/AccountButton";
 import { StepGuideBar, type EditorWorkflowStep } from "@/components/editor/StepGuideBar";
 import {
   ArrowLeft,
@@ -90,6 +91,22 @@ export default function EditorPage() {
   const projectFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const didInitQueryRef = React.useRef<boolean>(false);
   const pendingModelRef = React.useRef<string | null>(null);
+  const trackedPhotoIdRef = React.useRef<string | null>(null);
+  const trackedScreenCountRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    if (background?.id && trackedPhotoIdRef.current !== background.id) {
+      trackedPhotoIdRef.current = background.id;
+      logTimingEvent("photo_added");
+    }
+  }, [background]);
+
+  useEffect(() => {
+    if (screens.length > trackedScreenCountRef.current) {
+      logTimingEvent("screen_placed");
+    }
+    trackedScreenCountRef.current = screens.length;
+  }, [screens.length]);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [isOcclusionMode, setIsOcclusionMode] = useState(false);
@@ -449,6 +466,8 @@ export default function EditorPage() {
               <X className="size-4" strokeWidth={1.5} />
             </button>
           )}
+
+          <AccountButton />
 
           <ExportButton
             disabled={!background || screens.length === 0}
