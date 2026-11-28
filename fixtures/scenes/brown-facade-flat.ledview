@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "savedAt": "2026-11-26T00:00:00.000Z",
+  "projectName": "brown-facade-flat",
+  "background": {
+    "name": "brown-facade.jpg",
+    "type": "image",
+    "width": 4160,
+    "height": 2340,
+    "dataUrl": "/api/fixture-photo?name=brown-facade.jpg"
+  },
+  "screens": [
+    {
+      "id": "screen-brown-flat",
+      "name": "Brown Facade Flat Wall",
+      "geometry": {
+        "type": "flat",
+        "corners": {
+          "topLeft": { "x": 2075, "y": 725 },
+          "topRight": { "x": 3480, "y": 635 },
+          "bottomRight": { "x": 3498, "y": 1175 },
+          "bottomLeft": { "x": 2092, "y": 1260 }
+        }
+      },
+      "brightness": 100,
+      "blackLevel": 42,
+      "pitchMm": 4,
+      "physicalSpec": {
+        "widthMm": 7680,
+        "heightMm": 2880,
+        "pitchMm": 4,
+        "cabinetWidthMm": 960,
+        "cabinetHeightMm": 960
+      },
+      "productId": "typical-outdoor-p4",
+      "showCabinetGrid": true,
+      "lightingEnv": "outdoor_shade",
+      "scaleSource": "none",
+      "scaleBadge": "Scale: not set",
+      "focal35mm": 26,
+      "lensSource": "assumed",
+      "occlusionMasks": [],
+      "visible": true,
+      "opacity": 1
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "auditorium-stage": {
+    "knownDimension": "Stage proscenium opening width",
+    "valueMm": null,
+    "referenceNote": "Back wall between side curtains; measure stage width or screen height once on site"
+  },
+  "brown-facade": {
+    "knownDimension": "Dark facade cladding panel width",
+    "valueMm": null,
+    "referenceNote": "Upper dark cladding panel on brown facade"
+  },
+  "ksfe-corner": {
+    "knownDimension": "Corner fascia width above KSFE signage",
+    "valueMm": null,
+    "referenceNote": "Blue and white corner fascia above sign"
+  },
+  "window-opening": {
+    "knownDimension": "Structural window opening width under steel beam",
+    "valueMm": null,
+    "referenceNote": "Clear opening between side mullions under steel beam"
+  },
+  "feroze-storefront": {
+    "knownDimension": "Upper white cladding fascia length",
+    "valueMm": null,
+    "referenceNote": "Upper white cladding band above storefront"
+  },
+  "bench-interior": {
+    "knownDimension": "Interior wall span",
+    "valueMm": null,
+    "referenceNote": "Not scheduled for v1.6 scene build (no suitable wall surface)"
+  },
+  "monarch-glass": {
+    "knownDimension": "Glass facade bay width",
+    "valueMm": null,
+    "referenceNote": "Not scheduled for v1.6 scene build (trees and reflections need automatic masking)"
+  }
+}

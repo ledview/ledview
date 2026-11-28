@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "savedAt": "2026-11-26T00:00:00.000Z",
+  "projectName": "feroze-storefront",
+  "background": {
+    "name": "feroze-storefront.jpg",
+    "type": "image",
+    "width": 4160,
+    "height": 2340,
+    "dataUrl": "/api/fixture-photo?name=feroze-storefront.jpg"
+  },
+  "screens": [
+    {
+      "id": "screen-feroze",
+      "name": "Feroze Oblique Upper Cladding",
+      "geometry": {
+        "type": "flat",
+        "corners": {
+          "topLeft": { "x": 902, "y": 155 },
+          "topRight": { "x": 1755, "y": 760 },
+          "bottomRight": { "x": 1755, "y": 1125 },
+          "bottomLeft": { "x": 902, "y": 690 }
+        }
+      },
+      "brightness": 100,
+      "blackLevel": 75,
+      "pitchMm": 4,
+      "physicalSpec": {
+        "widthMm": 7680,
+        "heightMm": 1920,
+        "pitchMm": 4,
+        "cabinetWidthMm": 960,
+        "cabinetHeightMm": 960
+      },
+      "productId": "typical-outdoor-p4",
+      "showCabinetGrid": true,
+      "lightingEnv": "direct_sun",
+      "scaleSource": "none",
+      "scaleBadge": "Scale: not set",
+      "focal35mm": 26,
+      "lensSource": "assumed",
+      "occlusionMasks": [],
+      "visible": true,
+      "opacity": 1
+    }
+  ]
+}

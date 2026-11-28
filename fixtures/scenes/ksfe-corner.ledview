@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "savedAt": "2026-11-26T00:00:00.000Z",
+  "projectName": "ksfe-corner",
+  "background": {
+    "name": "ksfe-corner.jpg",
+    "type": "image",
+    "width": 1600,
+    "height": 1200,
+    "dataUrl": "/api/fixture-photo?name=ksfe-corner.jpg"
+  },
+  "screens": [
+    {
+      "id": "screen-ksfe-corner",
+      "name": "KSFE 90-Degree Corner Wrap",
+      "geometry": {
+        "type": "l-shape",
+        "points": {
+          "topLeft": { "x": 334, "y": 144 },
+          "spineTop": { "x": 554, "y": 48 },
+          "topRight": { "x": 1255, "y": 320 },
+          "bottomRight": { "x": 1272, "y": 530 },
+          "spineBottom": { "x": 554, "y": 405 },
+          "bottomLeft": { "x": 345, "y": 435 }
+        },
+        "splitRatio": 0.35
+      },
+      "brightness": 100,
+      "blackLevel": 42,
+      "pitchMm": 6,
+      "physicalSpec": {
+        "widthMm": 8640,
+        "heightMm": 2880,
+        "pitchMm": 6,
+        "cabinetWidthMm": 960,
+        "cabinetHeightMm": 960
+      },
+      "productId": "typical-outdoor-p6",
+      "showCabinetGrid": true,
+      "lightingEnv": "outdoor_shade",
+      "scaleSource": "none",
+      "scaleBadge": "Scale: not set",
+      "focal35mm": 32.8,
+      "lensSource": "vanishing_lines",
+      "vanishingLines": {
+        "pairA": [
+          { "p1": { "x": 334, "y": 144 }, "p2": { "x": 554, "y": 48 } },
+          { "p1": { "x": 345, "y": 435 }, "p2": { "x": 554, "y": 405 } }
+        ],
+        "pairB": [
+          { "p1": { "x": 554, "y": 48 }, "p2": { "x": 1010, "y": 225 } },
+          { "p1": { "x": 554, "y": 405 }, "p2": { "x": 1026, "y": 488 } }
+        ]
+      },
+      "occlusionMasks": [
+        {
+          "id": "mask-cctv-pole",
+          "name": "CCTV Pole",
+          "featherPx": 1,
+          "points": [
+            { "x": 1205, "y": 290 },
+            { "x": 1250, "y": 290 },
+            { "x": 1308, "y": 550 },
+            { "x": 1260, "y": 550 }
+          ]
+        }
+      ],
+      "visible": true,
+      "opacity": 1
+    }
+  ]
+}

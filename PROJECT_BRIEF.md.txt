@@ -1,0 +1,116 @@
+# LEDVIEW — Project Brief
+
+## 1. Product Vision
+
+Build a professional LED mockup design SaaS that allows users to create, edit, preview and export realistic LED display mockups.
+
+The product should eventually be suitable for real commercial use.
+
+## 2. Locked Technology Stack
+
+Do not change these technologies without explicit approval.
+
+- Next.js 15.5.29 — App Router
+- TypeScript
+- Tailwind CSS v4
+- shadcn/ui
+- Base UI component primitives
+- Nova preset
+- Lucide React
+- Konva
+- React-Konva 19.0.10
+- Polar — future payment integration
+
+Keep the existing React version and dependency compatibility intact.
+
+## 3. Project Architecture
+
+- `src/app/` — Routes, layouts and application entry points
+- `src/components/ui/` — shadcn UI components
+- `src/components/editor/` — LED mockup editor components
+- `src/lib/` — Shared utilities and business logic
+- `src/types/` — TypeScript definitions
+- `src/hooks/` — Reusable React hooks
+
+## 4. Design Direction
+
+Create a premium professional SaaS interface.
+
+- Dark graphite interface
+- Restrained blue accents
+- Clean typography
+- Consistent spacing
+- Subtle borders
+- Clear visual hierarchy
+- Minimal unnecessary animations
+- Professional desktop-first editor experience
+
+Avoid generic dashboard templates and excessive gradients.
+
+## 5. Engineering Standards
+
+1. Use strict TypeScript.
+2. Prefer modular and reusable components.
+3. Avoid unnecessary dependencies.
+4. Keep business logic separate from UI.
+5. Avoid duplicated code.
+6. Handle loading, empty and error states.
+7. Maintain accessibility.
+8. Protect existing working functionality.
+9. Never silently change the locked stack.
+10. Never claim a feature is complete without testing it.
+
+## 6. Konva Guidelines
+
+- Use Client Components for interactive canvas functionality.
+- Keep browser-dependent canvas code out of Server Components.
+- Consider dynamic imports with SSR disabled where necessary.
+- Keep canvas state and application state organized.
+- Design for future undo/redo, layers, zoom and export functionality.
+
+## 7. Security and Production Quality
+
+- Never expose secrets in client-side code.
+- Validate user input.
+- Avoid unsafe file handling.
+- Consider performance and memory usage.
+- Keep production builds working.
+- Review dependency vulnerabilities before releases.
+
+## 8. Development Workflow
+
+Follow this workflow for every major phase:
+
+1. AUDIT — Inspect existing implementation.
+2. PLAN — Explain the proposed changes.
+3. APPROVAL — Wait for approval for major changes.
+4. IMPLEMENT — Make focused changes.
+5. TEST — Run relevant checks.
+6. REPORT — Explain files changed and test results.
+
+Do not skip phases.
+
+## 9. Important Restrictions
+
+- Do not rebuild the application from scratch.
+- Do not replace working implementations unnecessarily.
+- Do not install packages without a clear reason.
+- Do not introduce another UI framework.
+- Do not implement payment integration prematurely.
+- Preserve the existing project structure unless a justified change is approved.
+
+## 10. Current Development Status
+
+Completed:
+- Next.js 15 project created.
+- TypeScript configured.
+- Tailwind CSS v4 configured.
+- shadcn initialized with Base UI and Nova.
+- Core UI components installed.
+- Konva and React-Konva installed.
+- Lucide React installed.
+- Initial folder structure created.
+- Initial production build successful.
+
+Next milestone:
+Audit the existing foundation and prepare the application architecture before implementing the LED mockup editor.

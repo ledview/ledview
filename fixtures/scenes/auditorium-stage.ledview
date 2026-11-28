@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "savedAt": "2026-11-26T00:00:00.000Z",
+  "projectName": "auditorium-stage",
+  "background": {
+    "name": "auditorium-stage.jpg",
+    "type": "image",
+    "width": 4160,
+    "height": 2340,
+    "dataUrl": "/api/fixture-photo?name=auditorium-stage.jpg"
+  },
+  "screens": [
+    {
+      "id": "screen-auditorium",
+      "name": "Stage Curved Backdrop",
+      "geometry": {
+        "type": "curved",
+        "corners": {
+          "topLeft": { "x": 960, "y": 978 },
+          "topRight": { "x": 2856, "y": 985 },
+          "bottomRight": { "x": 2848, "y": 1625 },
+          "bottomLeft": { "x": 975, "y": 1625 }
+        },
+        "curveIntensity": -35,
+        "curveMode": "inside",
+        "radiusMm": 10000,
+        "centralAngleDeg": 42.97,
+        "arcDirection": "concave"
+      },
+      "brightness": 100,
+      "blackLevel": 8,
+      "pitchMm": 2.5,
+      "physicalSpec": {
+        "widthMm": 7500,
+        "heightMm": 2500,
+        "pitchMm": 2.5,
+        "cabinetWidthMm": 500,
+        "cabinetHeightMm": 500
+      },
+      "productId": "typical-indoor-p25",
+      "showCabinetGrid": true,
+      "lightingEnv": "indoor_dark",
+      "scaleSource": "none",
+      "scaleBadge": "Scale: not set",
+      "focal35mm": 26,
+      "lensSource": "assumed",
+      "occlusionMasks": [
+        {
+          "id": "mask-projector",
+          "name": "Hanging Projector",
+          "featherPx": 1.5,
+          "points": [
+            { "x": 2030, "y": 820 },
+            { "x": 2325, "y": 820 },
+            { "x": 2325, "y": 1070 },
+            { "x": 2030, "y": 1070 }
+          ]
+        },
+        {
+          "id": "mask-dancers",
+          "name": "Stage Dancers",
+          "featherPx": 2,
+          "points": [
+            { "x": 1120, "y": 1440 },
+            { "x": 2920, "y": 1440 },
+            { "x": 2960, "y": 1760 },
+            { "x": 1080, "y": 1760 }
+          ]
+        },
+        {
+          "id": "mask-curtain-left",
+          "name": "Left Curtain",
+          "featherPx": 2,
+          "points": [
+            { "x": 920, "y": 960 },
+            { "x": 1015, "y": 960 },
+            { "x": 1010, "y": 1645 },
+            { "x": 920, "y": 1645 }
+          ]
+        },
+        {
+          "id": "mask-curtain-right",
+          "name": "Inner Right Curtain",
+          "featherPx": 2,
+          "points": [
+            { "x": 2405, "y": 960 },
+            { "x": 2620, "y": 960 },
+            { "x": 2645, "y": 1650 },
+            { "x": 2395, "y": 1650 }
+          ]
+        }
+      ],
+      "visible": true,
+      "opacity": 1
+    }
+  ]
+}

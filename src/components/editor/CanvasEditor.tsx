@@ -1,0 +1,966 @@
+"use client";
+
+import React, { useRef, useState, useEffect, useMemo } from "react";
+import { Stage, Layer, Line, Circle, Text } from "react-konva";
+import type Konva from "konva";
+import type { MediaAsset, LedScreenConfig, AnyCornerKey, Point, TransformMode, VanishingLinesData } from "@/types/editor";
+import { PhotoLayer } from "@/components/editor/PhotoLayer";
+import { LedScreen } from "@/components/editor/LedScreen";
+import { calculateContainedDimensions } from "@/lib/perspective";
+import { WebGL2SceneRenderer } from "@/lib/render/webgl/renderer";
+import { isWebGL2Active } from "@/lib/render/webgl/detect";
+import {
+  UploadCloud,
+  Film,
+  Image as ImageIcon,
+  Play,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Move,
+  RotateCw,
+  Maximize2,
+} from "lucide-react";
+
+interface CanvasEditorProps {
+  photo: MediaAsset | null;
+  onPhotoUpload: (file: File) => Promise<boolean>;
+  screens: LedScreenConfig[];
+  selectedId: string | null;
+  onSelectId: (id: string | null) => void;
+  onCornerChange: (id: string, cornerKey: AnyCornerKey, point: Point) => void;
+  onMoveScreen: (id: string, dx: number, dy: number) => void;
+  onRotateScreen?: (id: string, deltaAngle: number) => void;
+  onScaleScreen?: (id: string, factor: number) => void;
+  onUpdateCurveIntensity?: (id: string, intensity: number) => void;
+  onRemoveScreen?: (id: string) => void;
+  transformMode?: TransformMode;
+  onSetTransformMode?: (mode: TransformMode) => void;
+  hasActiveVideo?: boolean;
+  isUploading: boolean;
+  onLoadSamplePhoto?: (url: string, name: string) => Promise<boolean>;
+  isReferenceScaleMode?: boolean;
+  onReferenceScaleComplete?: (p1: Point, p2: Point) => void;
+  onCancelReferenceScale?: () => void;
+  isOcclusionMode?: boolean;
+  onOcclusionMaskComplete?: (points: Point[]) => void;
+  onCancelOcclusionMode?: () => void;
+  isLensCalibMode?: boolean;
+  onLensCalibComplete?: (data: VanishingLinesData) => void;
+  onCancelLensCalib?: () => void;
+}
+
+export const CanvasEditor: React.FC<CanvasEditorProps> = ({
+  photo,
+  onPhotoUpload,
+  screens,
+  selectedId,
+  onSelectId,
+  onCornerChange,
+  onMoveScreen,
+  onRotateScreen,
+  onScaleScreen,
+  onUpdateCurveIntensity,
+  onRemoveScreen,
+  transformMode = "move",
+  onSetTransformMode,
+  hasActiveVideo = false,
+  isUploading,
+  onLoadSamplePhoto,
+  isReferenceScaleMode = false,
+  onReferenceScaleComplete,
+  onCancelReferenceScale,
+  isOcclusionMode = false,
+  onOcclusionMaskComplete,
+  onCancelOcclusionMode,
+  isLensCalibMode = false,
+  onLensCalibComplete,
+  onCancelLensCalib,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<WebGL2SceneRenderer | null>(null);
+  const photoLayerRef = useRef<Konva.Layer | null>(null);
+  const layerRef = useRef<Konva.Layer | null>(null);
+  const stageRef = useRef<Konva.Stage | null>(null);
+
+  const [webglFailed, setWebglFailed] = useState<boolean>(false);
+  const useWebGL2 = useMemo(() => !webglFailed && isWebGL2Active(), [webglFailed]);
+
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const [isDragOver, setIsDragOver] = useState<boolean>(false);
+
+  // Dual Zoom & Pan States
+  const [zoomLevel, setZoomLevel] = useState<number>(1.0);
+  const [panOffset, setPanOffset] = useState<Point>({ x: 0, y: 0 });
+  const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
+
+  // Reference Scale Line Drawing State
+  const [refStart, setRefStart] = useState<Point | null>(null);
+  const [refHover, setRefHover] = useState<Point | null>(null);
+
+  // Occlusion Mask Polygon Drawing State
+  const [occlusionDraft, setOcclusionDraft] = useState<Point[]>([]);
+  const [occlusionHover, setOcclusionHover] = useState<Point | null>(null);
+
+  // Lens Vanishing-Lines Calibration State (8 clicks = 4 line segments)
+  const [lensPoints, setLensPoints] = useState<Point[]>([]);
+  const [lensHover, setLensHover] = useState<Point | null>(null);
+
+  useEffect(() => {
+    if (!isReferenceScaleMode) {
+      setRefStart(null);
+      setRefHover(null);
+    }
+  }, [isReferenceScaleMode]);
+
+  useEffect(() => {
+    if (!isOcclusionMode) {
+      setOcclusionDraft([]);
+      setOcclusionHover(null);
+    }
+  }, [isOcclusionMode]);
+
+  useEffect(() => {
+    if (!isLensCalibMode) {
+      setLensPoints([]);
+      setLensHover(null);
+    }
+  }, [isLensCalibMode]);
+
+  // Monitor container resize to adapt responsive canvas
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        setContainerSize({
+          width: Math.floor(width),
+          height: Math.floor(height),
+        });
+      }
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Continuous 60fps Konva redraw loop ONLY for Canvas 2D fallback mode
+  // (WebGL2 mode drives video frames on demand via requestVideoFrameCallback)
+  useEffect(() => {
+    if (!hasActiveVideo || useWebGL2) return;
+
+    let animId: number;
+    const renderLoop = () => {
+      photoLayerRef.current?.batchDraw();
+      layerRef.current?.batchDraw();
+      animId = requestAnimationFrame(renderLoop);
+    };
+
+    animId = requestAnimationFrame(renderLoop);
+    return () => cancelAnimationFrame(animId);
+  }, [hasActiveVideo, useWebGL2]);
+
+  // Calculate contained stage dimensions preserving photo aspect ratio
+  const contained = useMemo(() => {
+    if (!photo || containerSize.width === 0 || containerSize.height === 0) {
+      return null;
+    }
+    return calculateContainedDimensions(
+      photo.width,
+      photo.height,
+      containerSize.width,
+      containerSize.height,
+      32 // padding
+    );
+  }, [photo, containerSize]);
+
+  const canvasDpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+
+  // Initialize / dispose WebGL2 renderer instance when WebGL canvas mounts
+  useEffect(() => {
+    if (!useWebGL2 || !photo || !contained) {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+      return;
+    }
+    const canvas = glCanvasRef.current;
+    if (!canvas) return;
+    if (!rendererRef.current) {
+      try {
+        rendererRef.current = new WebGL2SceneRenderer(canvas);
+      } catch {
+        setWebglFailed(true);
+        return;
+      }
+    }
+  }, [useWebGL2, photo, contained]);
+
+  useEffect(() => {
+    return () => {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  // Push dirty scene updates to WebGL2 renderer (renders strictly on demand)
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!useWebGL2 || !renderer || !photo || !contained) return;
+    renderer.setState({
+      background: photo,
+      screens,
+      viewScale: contained.scale * zoomLevel,
+      panOffset,
+      cssViewportWidth: contained.width,
+      cssViewportHeight: contained.height,
+      drawBorders: false,
+      bloomEnabled: true,
+    });
+  }, [useWebGL2, photo, screens, contained, zoomLevel, panOffset]);
+
+  // Handle drag and drop files onto the canvas
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await onPhotoUpload(file);
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onPhotoUpload(file);
+    }
+    e.target.value = "";
+  };
+
+  // Keyboard Shortcuts (T, R, S, Q, E, arrows, +/-, Delete, Escape, Spacebar to pan)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        document.activeElement?.tagName === "INPUT" ||
+        document.activeElement?.tagName === "SELECT" ||
+        document.activeElement?.tagName === "TEXTAREA"
+      ) {
+        return;
+      }
+
+      if (e.code === "Space" && !e.repeat) {
+        setIsSpacePressed(true);
+      } else if (e.key === "t" || e.key === "T") {
+        onSetTransformMode?.("move");
+      } else if (e.key === "r" || e.key === "R") {
+        onSetTransformMode?.("rotate");
+      } else if (e.key === "s" || e.key === "S") {
+        onSetTransformMode?.("scale");
+      } else if (selectedId) {
+        if (e.key === "q" || e.key === "Q") {
+          onRotateScreen?.(selectedId, e.shiftKey ? -15 : -5);
+        } else if (e.key === "e" || e.key === "E") {
+          onRotateScreen?.(selectedId, e.shiftKey ? 15 : 5);
+        } else if (e.key === "+" || e.key === "=" || e.key === "]") {
+          e.preventDefault();
+          onScaleScreen?.(selectedId, 1.05);
+        } else if (e.key === "-" || e.key === "_" || e.key === "[") {
+          e.preventDefault();
+          onScaleScreen?.(selectedId, 0.95);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          onMoveScreen(selectedId, e.shiftKey ? -10 : -1, 0);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          onMoveScreen(selectedId, e.shiftKey ? 10 : 1, 0);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          onMoveScreen(selectedId, 0, e.shiftKey ? -10 : -1);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          onMoveScreen(selectedId, 0, e.shiftKey ? 10 : 1);
+        } else if (e.key === "Delete" || e.key === "Backspace") {
+          onRemoveScreen?.(selectedId);
+        } else if (e.key === "Escape") {
+          onSelectId(null);
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setIsSpacePressed(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
+  }, [selectedId, onSetTransformMode, onRotateScreen, onScaleScreen, onMoveScreen, onRemoveScreen, onSelectId]);
+
+  // Clean Navigation Separation:
+  // 1. Mouse wheel ALWAYS zooms canvas view centered on cursor.
+  // 2. Alt + Mouse Wheel scales the selected model directly.
+  const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+
+    if (e.evt.altKey && selectedId && onScaleScreen) {
+      const factor = e.evt.deltaY < 0 ? 1.05 : 0.95;
+      onScaleScreen(selectedId, factor);
+      return;
+    }
+
+    const stage = stageRef.current || e.target.getStage();
+    if (!stage) return;
+
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return;
+
+    const zoomFactor = e.evt.deltaY < 0 ? 1.08 : 0.92;
+    const newZoom = Math.max(0.4, Math.min(3.5, zoomLevel * zoomFactor));
+
+    const mousePointTo = {
+      x: (pointer.x - panOffset.x) / zoomLevel,
+      y: (pointer.y - panOffset.y) / zoomLevel,
+    };
+
+    setZoomLevel(newZoom);
+    setPanOffset({
+      x: pointer.x - mousePointTo.x * newZoom,
+      y: pointer.y - mousePointTo.y * newZoom,
+    });
+  };
+
+  const getPhotoCoordsFromStage = (stage: Konva.Stage | null): Point | null => {
+    if (!stage || !contained) return null;
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return null;
+    const totalScale = contained.scale * zoomLevel;
+    return {
+      x: Math.round((pointer.x - panOffset.x) / totalScale),
+      y: Math.round((pointer.y - panOffset.y) / totalScale),
+    };
+  };
+
+  const handleStageDeselect = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent | Event>) => {
+    if (isLensCalibMode) {
+      const pt = getPhotoCoordsFromStage(e.target.getStage());
+      if (!pt) return;
+      const next = [...lensPoints, pt];
+      if (next.length >= 8) {
+        onLensCalibComplete?.({
+          pairA: [
+            { p1: next[0], p2: next[1] },
+            { p1: next[2], p2: next[3] },
+          ],
+          pairB: [
+            { p1: next[4], p2: next[5] },
+            { p1: next[6], p2: next[7] },
+          ],
+        });
+        setLensPoints([]);
+        setLensHover(null);
+      } else {
+        setLensPoints(next);
+        setLensHover(pt);
+      }
+      return;
+    }
+    if (isOcclusionMode) {
+      const pt = getPhotoCoordsFromStage(e.target.getStage());
+      if (!pt) return;
+      if (occlusionDraft.length >= 3) {
+        const first = occlusionDraft[0];
+        const dist = Math.hypot(pt.x - first.x, pt.y - first.y);
+        if (dist <= 14 / Math.max(0.2, (contained?.scale ?? 1) * zoomLevel)) {
+          onOcclusionMaskComplete?.(occlusionDraft);
+          setOcclusionDraft([]);
+          setOcclusionHover(null);
+          return;
+        }
+      }
+      setOcclusionDraft((prev) => [...prev, pt]);
+      setOcclusionHover(pt);
+      return;
+    }
+    if (isReferenceScaleMode) {
+      const pt = getPhotoCoordsFromStage(e.target.getStage());
+      if (!pt) return;
+      if (!refStart) {
+        setRefStart(pt);
+        setRefHover(pt);
+      } else {
+        const dist = Math.hypot(pt.x - refStart.x, pt.y - refStart.y);
+        if (dist >= 5) {
+          onReferenceScaleComplete?.(refStart, pt);
+          setRefStart(null);
+          setRefHover(null);
+        }
+      }
+      return;
+    }
+    if (e.target === e.target.getStage()) {
+      onSelectId(null);
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`relative flex-1 h-full w-full bg-[#121013] flex items-center justify-center overflow-hidden transition-colors select-none ${
+        isDragOver ? "bg-[#1c191d] ring-2 ring-inset ring-[#38e1ff]" : ""
+      }`}
+      style={{
+        backgroundImage:
+          "radial-gradient(ellipse at 15% 15%, rgba(255, 110, 180, 0.04), transparent 60%)",
+      }}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
+        className="hidden"
+        onChange={handleFileInputChange}
+      />
+
+      {/* Floating Glass Tool Dock (Top-Center) */}
+      {photo && (
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-[#1c191d]/90 backdrop-blur-md px-2 py-1 rounded-full border border-[#2d2830] shadow-2xl text-[10px] font-mono text-[#f3eee9]">
+          <button
+            type="button"
+            onClick={() => onSetTransformMode?.("move")}
+            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+              transformMode === "move"
+                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
+                : "text-[#8c8681] hover:text-white"
+            }`}
+            title="Move & Drag Handle Mode (Shortcut: T)"
+          >
+            <Move className="size-3" />
+            <span>Move</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSetTransformMode?.("rotate")}
+            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+              transformMode === "rotate"
+                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
+                : "text-[#8c8681] hover:text-white"
+            }`}
+            title="Rotate Mode (Shortcut: R)"
+          >
+            <RotateCw className="size-3" />
+            <span>Rotate</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSetTransformMode?.("scale")}
+            className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors ${
+              transformMode === "scale"
+                ? "bg-[#38e1ff] text-[#121013] font-bold shadow-[0_0_8px_#38e1ff]"
+                : "text-[#8c8681] hover:text-white"
+            }`}
+            title="Scale Mode (Shortcut: S)"
+          >
+            <Maximize2 className="size-3" />
+            <span>Scale</span>
+          </button>
+
+          <div className="h-3 w-px bg-[#2d2830] mx-1" />
+
+          {/* Zoom controls */}
+          <button
+            type="button"
+            onClick={() => setZoomLevel((z) => Math.max(0.4, Number((z * 0.85).toFixed(2))))}
+            className="p-1 rounded-full hover:bg-[#252227] text-[#8c8681] hover:text-white"
+            title="Zoom Out"
+          >
+            <ZoomOut className="size-3" />
+          </button>
+          <span className="w-10 text-center font-bold text-[#f3eee9]">
+            {Math.round(zoomLevel * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoomLevel((z) => Math.min(3.5, Number((z * 1.15).toFixed(2))))}
+            className="p-1 rounded-full hover:bg-[#252227] text-[#8c8681] hover:text-white"
+            title="Zoom In"
+          >
+            <ZoomIn className="size-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setZoomLevel(1.0);
+              setPanOffset({ x: 0, y: 0 });
+            }}
+            className="px-2 py-0.5 rounded-full hover:bg-[#252227] text-[9px] text-[#38e1ff] flex items-center gap-1"
+            title="Reset Pan & Zoom"
+          >
+            <RotateCcw className="size-2.5" />
+            <span>Fit</span>
+          </button>
+        </div>
+      )}
+
+      {/* Reference Line Scale Instruction Banner */}
+      {photo && isReferenceScaleMode && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-[#1c191d]/95 border border-[#ffab3d] px-4 py-2 rounded-full shadow-2xl text-xs font-mono text-[#f3eee9]">
+          <span className="size-2 rounded-full bg-[#ffab3d] animate-pulse" />
+          <span>
+            {!refStart
+              ? "Click start point of a known object (e.g., door frame, car, person)"
+              : "Click end point of the reference object"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setRefStart(null);
+              setRefHover(null);
+              onCancelReferenceScale?.();
+            }}
+            className="px-2 py-0.5 rounded bg-[#252227] text-[10px] text-[#ff6a2b] hover:bg-[#322c37]"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* No Background Upload Placeholder: 3-step card + Sample Photo */}
+      {!photo && (
+        <div className="flex flex-col items-center justify-center p-6 max-w-lg w-full text-center">
+          <div className="w-full rounded-xl border border-[#2d2830] bg-[#1c191d]/90 p-6 shadow-2xl">
+            <div className="size-12 rounded-xl bg-[#121013] border border-[#2d2830] flex items-center justify-center mb-3 text-[#38e1ff] mx-auto">
+              <UploadCloud className="size-6" />
+            </div>
+
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#f3eee9] mb-1 font-mono">
+              Photo to Buildable Quote in 3 Steps
+            </h3>
+            <p className="text-[11px] text-[#8c8681] mb-4">
+              Drop a site photo or start immediately with a sample architectural photo.
+            </p>
+
+            {/* 3-Step Mini Guide */}
+            <div className="grid grid-cols-3 gap-2 mb-5 text-left">
+              {[
+                { step: "1. Upload", desc: "Drop a building, stage or lobby photo" },
+                { step: "2. Draw", desc: "Snap the LED screen & set real mm scale" },
+                { step: "3. Read Specs", desc: "Get cabinets, power, weight & quote" },
+              ].map((s) => (
+                <div
+                  key={s.step}
+                  className="rounded-lg border border-[#2d2830] bg-[#121013] p-2.5"
+                >
+                  <div className="text-[10.5px] font-mono font-bold text-[#38e1ff]">
+                    {s.step}
+                  </div>
+                  <div className="text-[10px] text-[#8c8681] mt-0.5 leading-snug">
+                    {s.desc}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 rounded-full bg-[#38e1ff] hover:bg-[#38e1ff]/90 text-[#121013] text-xs font-mono font-bold uppercase tracking-wider shadow-[0_0_14px_rgba(56,225,255,0.25)] transition-all hover:scale-105"
+              >
+                {isUploading ? "Uploading..." : "Upload Site Photo"}
+              </button>
+
+              {onLoadSamplePhoto && (
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() =>
+                    onLoadSamplePhoto("/showcase/showcase_01.png", "sample-auditorium.png")
+                  }
+                  className="px-4 py-2 rounded-full border border-[#38e1ff]/50 bg-[#121013] hover:bg-[#252227] text-[#38e1ff] text-xs font-mono font-bold uppercase tracking-wider transition-colors"
+                >
+                  Try Sample Photo
+                </button>
+              )}
+            </div>
+
+            {onLoadSamplePhoto && (
+              <div className="flex items-center justify-center gap-2 mt-3 text-[10px] font-mono text-[#8c8681]">
+                <span>Quick samples:</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLoadSamplePhoto("/showcase/showcase_03.png", "sample-retail-corner.png")
+                  }
+                  className="underline hover:text-[#38e1ff]"
+                >
+                  Retail Corner
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLoadSamplePhoto("/showcase/showcase_02.png", "sample-lobby-column.png")
+                  }
+                  className="underline hover:text-[#38e1ff]"
+                >
+                  Hotel Lobby
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLoadSamplePhoto("/showcase/showcase_11.png", "sample-control-room.png")
+                  }
+                  className="underline hover:text-[#38e1ff]"
+                >
+                  Control Room
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center justify-center gap-3 mt-4 text-[10px] text-[#544e57] font-mono">
+              <span className="flex items-center gap-1">
+                <ImageIcon className="size-2.5" /> JPG / PNG / WebP
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Film className="size-2.5" /> MP4 / WebM
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Responsive WebGL2 Renderer + Transparent Konva Handles/UI Overlay */}
+      {photo && contained && (
+        <div
+          className={`relative shadow-2xl shadow-black border border-[#2d2830] rounded-sm overflow-hidden ${
+            isReferenceScaleMode ? "cursor-crosshair" : ""
+          }`}
+          style={{
+            width: contained.width,
+            height: contained.height,
+            touchAction: "none",
+          }}
+        >
+          {useWebGL2 && (
+            <canvas
+              ref={glCanvasRef}
+              data-ledview-webgl="true"
+              width={Math.max(1, Math.round(contained.width * canvasDpr))}
+              height={Math.max(1, Math.round(contained.height * canvasDpr))}
+              style={{
+                width: contained.width,
+                height: contained.height,
+              }}
+              className="absolute inset-0 pointer-events-none block"
+            />
+          )}
+          <Stage
+            ref={stageRef}
+            width={contained.width}
+            height={contained.height}
+            x={panOffset.x}
+            y={panOffset.y}
+            scaleX={contained.scale * zoomLevel}
+            scaleY={contained.scale * zoomLevel}
+            draggable={!isReferenceScaleMode && !isOcclusionMode && !isLensCalibMode && (selectedId === null || isSpacePressed)}
+            onWheel={handleWheel}
+            onMouseDown={handleStageDeselect}
+            onTouchStart={handleStageDeselect}
+            onDragMove={(e) => {
+              if (useWebGL2 && e.target === e.target.getStage()) {
+                rendererRef.current?.setViewportTransform(
+                  contained.scale * zoomLevel,
+                  { x: e.target.x(), y: e.target.y() },
+                  contained.width,
+                  contained.height
+                );
+              }
+            }}
+            onDblClick={() => {
+              if (isOcclusionMode && occlusionDraft.length >= 3) {
+                onOcclusionMaskComplete?.(occlusionDraft);
+                setOcclusionDraft([]);
+                setOcclusionHover(null);
+              }
+            }}
+            onMouseMove={(e) => {
+              if (isReferenceScaleMode && refStart) {
+                const pt = getPhotoCoordsFromStage(e.target.getStage());
+                if (pt) setRefHover(pt);
+              } else if (isOcclusionMode && occlusionDraft.length > 0) {
+                const pt = getPhotoCoordsFromStage(e.target.getStage());
+                if (pt) setOcclusionHover(pt);
+              } else if (isLensCalibMode && lensPoints.length % 2 === 1) {
+                const pt = getPhotoCoordsFromStage(e.target.getStage());
+                if (pt) setLensHover(pt);
+              }
+            }}
+            onClick={(e) => {
+              if (!isReferenceScaleMode && !isOcclusionMode && !isLensCalibMode) handleStageDeselect(e);
+            }}
+            onTap={(e) => {
+              if (!isReferenceScaleMode && !isOcclusionMode && !isLensCalibMode) handleStageDeselect(e);
+            }}
+            onDragEnd={(e) => {
+              if (e.target === e.target.getStage()) {
+                setPanOffset({ x: e.target.x(), y: e.target.y() });
+              }
+            }}
+          >
+            {/* Background Layer (Canvas 2D fallback only when WebGL2 is disabled/unsupported) */}
+            {!useWebGL2 && (
+              <PhotoLayer
+                ref={photoLayerRef}
+                image={photo.element}
+                width={photo.width}
+                height={photo.height}
+              />
+            )}
+
+            {/* Interactive LED Handles & UI Overlay Layer */}
+            <Layer
+              ref={layerRef}
+              id="led-screens-layer"
+            >
+              {screens.map((screen) => (
+                <LedScreen
+                  key={screen.id}
+                  config={screen}
+                  isSelected={selectedId === screen.id}
+                  onSelect={() => onSelectId(screen.id)}
+                  onCornerChange={(key, point) => onCornerChange(screen.id, key, point)}
+                  onMove={(dx, dy) => onMoveScreen(screen.id, dx, dy)}
+                  onRotate={(delta) => onRotateScreen?.(screen.id, delta)}
+                  onScale={(factor) => onScaleScreen?.(screen.id, factor)}
+                  onUpdateCurveIntensity={(intensity) => onUpdateCurveIntensity?.(screen.id, intensity)}
+                  transformMode={transformMode}
+                  photoWidth={photo.width}
+                  photoHeight={photo.height}
+                  webglActive={useWebGL2}
+                  onLiveGeometryChange={(liveGeom) =>
+                    rendererRef.current?.setLiveGeometry(screen.id, liveGeom)
+                  }
+                  onLiveGeometryEnd={() => rendererRef.current?.clearLiveGeometry(screen.id)}
+                />
+              ))}
+            </Layer>
+
+            {/* Reference Scale Ruler Overlay Layer */}
+            {isReferenceScaleMode && refStart && refHover && (
+              <Layer listening={false}>
+                <Line
+                  points={[refStart.x, refStart.y, refHover.x, refHover.y]}
+                  stroke="#ffab3d"
+                  strokeWidth={3 / (contained.scale * zoomLevel)}
+                  dash={[8 / (contained.scale * zoomLevel), 4 / (contained.scale * zoomLevel)]}
+                />
+                <Circle
+                  x={refStart.x}
+                  y={refStart.y}
+                  radius={5 / (contained.scale * zoomLevel)}
+                  fill="#ffab3d"
+                />
+                <Circle
+                  x={refHover.x}
+                  y={refHover.y}
+                  radius={5 / (contained.scale * zoomLevel)}
+                  fill="#ffab3d"
+                />
+                <Text
+                  x={(refStart.x + refHover.x) / 2}
+                  y={(refStart.y + refHover.y) / 2 - 18 / (contained.scale * zoomLevel)}
+                  text={`${Math.round(Math.hypot(refHover.x - refStart.x, refHover.y - refStart.y))} px`}
+                  fontSize={12 / (contained.scale * zoomLevel)}
+                  fontFamily="monospace"
+                  fontStyle="bold"
+                  fill="#ffab3d"
+                />
+              </Layer>
+            )}
+
+            {/* Occlusion Mask Drawing & Existing Masks Overlay */}
+            {isOcclusionMode && (
+              <Layer listening={false}>
+                {selectedId &&
+                  screens
+                    .find((s) => s.id === selectedId)
+                    ?.occlusionMasks?.map((m) => (
+                      <Line
+                        key={m.id}
+                        points={m.points.flatMap((p) => [p.x, p.y])}
+                        closed={true}
+                        fill="rgba(255, 106, 43, 0.16)"
+                        stroke="#ff6a2b"
+                        strokeWidth={1.5 / (contained.scale * zoomLevel)}
+                        dash={[5 / (contained.scale * zoomLevel), 3 / (contained.scale * zoomLevel)]}
+                      />
+                    ))}
+                {occlusionDraft.length > 0 && (
+                  <>
+                    <Line
+                      points={[
+                        ...occlusionDraft.flatMap((p) => [p.x, p.y]),
+                        ...(occlusionHover ? [occlusionHover.x, occlusionHover.y] : []),
+                      ]}
+                      closed={false}
+                      stroke="#38e1ff"
+                      strokeWidth={2 / (contained.scale * zoomLevel)}
+                      dash={[6 / (contained.scale * zoomLevel), 4 / (contained.scale * zoomLevel)]}
+                    />
+                    {occlusionDraft.map((pt, idx) => (
+                      <Circle
+                        key={idx}
+                        x={pt.x}
+                        y={pt.y}
+                        radius={(idx === 0 ? 6 : 4) / (contained.scale * zoomLevel)}
+                        fill={idx === 0 ? "#ffab3d" : "#38e1ff"}
+                        stroke="#121013"
+                        strokeWidth={1 / (contained.scale * zoomLevel)}
+                      />
+                    ))}
+                  </>
+                )}
+              </Layer>
+            )}
+
+            {/* Vanishing Lines Lens Calibration Overlay (Step A3) */}
+            {isLensCalibMode && (
+              <Layer listening={false}>
+                {[0, 2, 4, 6].map((startIdx) => {
+                  const p1 = lensPoints[startIdx];
+                  const p2 = lensPoints[startIdx + 1] ?? (lensPoints.length - 1 === startIdx ? lensHover : null);
+                  if (!p1 || !p2) return null;
+                  const color = startIdx < 4 ? "#38e1ff" : "#ffab3d";
+                  return (
+                    <Line
+                      key={startIdx}
+                      points={[p1.x, p1.y, p2.x, p2.y]}
+                      stroke={color}
+                      strokeWidth={2.5 / (contained.scale * zoomLevel)}
+                    />
+                  );
+                })}
+                {lensPoints.map((pt, idx) => (
+                  <Circle
+                    key={idx}
+                    x={pt.x}
+                    y={pt.y}
+                    radius={4.5 / (contained.scale * zoomLevel)}
+                    fill={idx < 4 ? "#38e1ff" : "#ffab3d"}
+                    stroke="#121013"
+                    strokeWidth={1 / (contained.scale * zoomLevel)}
+                  />
+                ))}
+              </Layer>
+            )}
+          </Stage>
+
+          {isLensCalibMode && (
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#1c191d]/95 border border-[#ffab3d]/60 px-3 py-1.5 rounded-full text-[11px] font-mono text-[#f3eee9] shadow-xl">
+              <span className="text-[#ffab3d] font-bold">Lens Calibration</span>
+              <span className="text-[#8c8681]">
+                {lensPoints.length < 4
+                  ? `Draw 2 parallel edges Pair A (${Math.floor(lensPoints.length / 2)}/2)`
+                  : `Draw 2 orthogonal parallel edges Pair B (${Math.floor((lensPoints.length - 4) / 2)}/2)`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLensPoints([]);
+                  setLensHover(null);
+                  onCancelLensCalib?.();
+                }}
+                className="px-2 py-0.5 rounded bg-[#2d2830] text-[#f3eee9] hover:bg-[#3d3741]"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {isOcclusionMode && (
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#1c191d]/95 border border-[#38e1ff]/60 px-3 py-1.5 rounded-full text-[11px] font-mono text-[#f3eee9] shadow-xl">
+              <span className="text-[#38e1ff] font-bold">Hide behind object</span>
+              <span className="text-[#8c8681]">
+                {occlusionDraft.length} pts · Click to add, click start or Finish
+              </span>
+              {occlusionDraft.length >= 3 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOcclusionMaskComplete?.(occlusionDraft);
+                    setOcclusionDraft([]);
+                    setOcclusionHover(null);
+                  }}
+                  className="px-2 py-0.5 rounded bg-[#38e1ff] text-[#121013] font-bold hover:opacity-90"
+                >
+                  Finish
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setOcclusionDraft([]);
+                  setOcclusionHover(null);
+                  onCancelOcclusionMode?.();
+                }}
+                className="px-2 py-0.5 rounded bg-[#2d2830] text-[#f3eee9] hover:bg-[#3d3741]"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Motion Backdrop indicator when video is active */}
+      {photo && hasActiveVideo && (
+        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1c191d]/90 backdrop-blur-md border border-[#38e1ff]/40 text-[10px] text-[#38e1ff] font-mono shadow-lg">
+          <Play className="size-2.5 fill-current" />
+          <span>Motion Backdrop (60fps)</span>
+        </div>
+      )}
+
+      {/* Canvas Bottom-Right Hint */}
+      {photo && (
+        <div className="absolute bottom-3 right-4 z-10 select-none pointer-events-none">
+          <span className="text-[9px] font-mono text-[#8c8681] bg-[#1c191d]/90 backdrop-blur-md px-2 py-0.5 rounded border border-[#2d2830]">
+            Scroll to zoom • Space+Drag to pan • T/R/S to switch mode
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "savedAt": "2026-11-26T00:00:00.000Z",
+  "projectName": "window-opening",
+  "background": {
+    "name": "window-opening.jpg",
+    "type": "image",
+    "width": 1600,
+    "height": 1200,
+    "dataUrl": "/api/fixture-photo?name=window-opening.jpg"
+  },
+  "screens": [
+    {
+      "id": "screen-window-opening",
+      "name": "Window Transparent LED",
+      "geometry": {
+        "type": "flat",
+        "corners": {
+          "topLeft": { "x": 82, "y": 485 },
+          "topRight": { "x": 1560, "y": 505 },
+          "bottomRight": { "x": 1560, "y": 855 },
+          "bottomLeft": { "x": 82, "y": 878 }
+        }
+      },
+      "brightness": 100,
+      "blackLevel": 75,
+      "pitchMm": 3.91,
+      "physicalSpec": {
+        "widthMm": 8000,
+        "heightMm": 2000,
+        "pitchMm": 3.91,
+        "cabinetWidthMm": 1000,
+        "cabinetHeightMm": 500
+      },
+      "productId": "typical-transparent-p391",
+      "showCabinetGrid": true,
+      "lightingEnv": "direct_sun",
+      "scaleSource": "none",
+      "scaleBadge": "Scale: not set",
+      "focal35mm": 26,
+      "lensSource": "assumed",
+      "occlusionMasks": [
+        {
+          "id": "mask-yellow-prop-1",
+          "name": "Yellow Prop Left",
+          "featherPx": 1,
+          "points": [
+            { "x": 606, "y": 460 },
+            { "x": 644, "y": 460 },
+            { "x": 638, "y": 900 },
+            { "x": 600, "y": 900 }
+          ]
+        },
+        {
+          "id": "mask-yellow-prop-2",
+          "name": "Yellow Prop Right",
+          "featherPx": 1,
+          "points": [
+            { "x": 1354, "y": 475 },
+            { "x": 1396, "y": 475 },
+            { "x": 1408, "y": 895 },
+            { "x": 1364, "y": 895 }
+          ]
+        }
+      ],
+      "visible": true,
+      "opacity": 0.88
+    }
+  ]
+}
