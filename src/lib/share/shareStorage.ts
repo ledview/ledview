@@ -1,5 +1,7 @@
 import type { MediaAsset, LedScreenConfig } from "@/types/editor";
 import type { BuildSheet } from "@/lib/hardware/build";
+import { stripCostFields } from "@/lib/hardware/distribution";
+import { formatArea, formatDimensionsPair, loadUserSettings } from "@/config/units";
 import { renderSceneFrame } from "@/lib/export/exportEngine";
 
 export interface SharePayload {
@@ -111,6 +113,15 @@ export function loadAllShares(): Record<string, SharePayload> {
   }
 }
 
+function generateSecureShareId(): string {
+  if (typeof globalThis !== "undefined" && globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `lv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function createShareLink(
   background: MediaAsset,
   screens: LedScreenConfig[],
@@ -118,12 +129,13 @@ export function createShareLink(
   title: string,
   scaleBadge?: string
 ): SharePayload {
-  const id = `lv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = generateSecureShareId();
+  const settings = loadUserSettings();
   const beforeDataUrl = renderVariantToDataUrl(background, screens, "before");
   const afterDayDataUrl = renderVariantToDataUrl(background, screens, "day");
   const afterNightDataUrl = renderVariantToDataUrl(background, screens, "night");
 
-  const payload: SharePayload = {
+  const rawPayload: SharePayload = {
     id,
     createdAt: new Date().toISOString(),
     revoked: false,
@@ -134,17 +146,24 @@ export function createShareLink(
     afterNightDataUrl,
     specs: {
       productName: `${buildSheet.product.name} (P${buildSheet.product.pitchMm.toFixed(2)}, ${buildSheet.product.nits.toLocaleString()} nits)`,
-      buildableSize: `${buildSheet.size.buildableWidthMm.toLocaleString()} × ${buildSheet.size.buildableHeightMm.toLocaleString()} mm`,
-      cabinets: `${buildSheet.size.cols} × ${buildSheet.size.rows} (${buildSheet.size.cabinetCount} cabinets)`,
-      areaM2: `${buildSheet.size.areaM2.toFixed(2)} m²`,
+      buildableSize: formatDimensionsPair(
+        buildSheet.size.buildableWidthMm,
+        buildSheet.size.buildableHeightMm,
+        settings.lengthUnit,
+        settings.numberFormat
+      ),
+      cabinets: `${buildSheet.size.cols} × ${buildSheet.size.rows} (${buildSheet.size.cabinetCount} cabinets + ${buildSheet.bom.spareCabinets} spare)`,
+      areaM2: formatArea(buildSheet.size.areaM2, settings.areaUnit, settings.numberFormat),
       resolution: `${buildSheet.pixels.resolutionW.toLocaleString()} × ${buildSheet.pixels.resolutionH.toLocaleString()} px (${buildSheet.pixels.megapixels} MP)`,
-      power: `Max ${buildSheet.power.maxKw.toFixed(2)} kW / Typical ${buildSheet.power.typicalKw.toFixed(2)} kW (${buildSheet.power.circuits} circuits)`,
+      power: `Max ${buildSheet.power.maxKw.toFixed(2)} kW / Typical ${buildSheet.power.typicalKw.toFixed(2)} kW (${buildSheet.powerMap.physicalCircuitsCount} circuits)`,
       weight: `${buildSheet.weight.totalKg.toFixed(1)} kg (incl. +${buildSheet.weight.structureAllowancePct}% structure)`,
-      dataPorts: `${buildSheet.data.portsNeeded} ports · ${buildSheet.data.controllersCount} × ${buildSheet.data.controller.name}`,
+      dataPorts: `${buildSheet.dataMap.physicalPortCount} ports · ${buildSheet.data.controllersCount} × ${buildSheet.data.controller.name}`,
       viewingDistance: `${buildSheet.viewingDistance.minMeters} m min · ${buildSheet.viewingDistance.comfortableMinMeters}–${buildSheet.viewingDistance.comfortableMaxMeters} m comfortable`,
       isTypical: Boolean(buildSheet.product.isTypical),
     },
   };
+
+  const payload = stripCostFields(rawPayload);
 
   const all = loadAllShares();
   all[id] = payload;

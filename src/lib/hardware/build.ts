@@ -6,6 +6,19 @@ import {
   type Controller,
   type ControllerAllocation,
 } from "./controllers";
+import {
+  buildCostSummary,
+  buildDataRoutingMap,
+  buildPowerDistributionMap,
+  buildSparesAndBom,
+  type DataRoutingMap,
+  type DetailedCostSummary,
+  type GridCell,
+  type PowerDistributionMap,
+  type PricingBasis,
+  type SparesAndBomSummary,
+} from "./distribution";
+import { SQFT_PER_SQM } from "../../config/units";
 
 export type LightingEnvironment =
   | "indoor_dark"
@@ -81,6 +94,15 @@ export interface BuildInput {
   maxWeightLimitKg?: number;
   structureCostPct?: number;
   installCostPct?: number;
+  operatingBrightnessPct?: number;
+  brightnessPowerExponent?: number;
+  sparePct?: number;
+  threePhaseBalancing?: boolean;
+  pricingBasis?: PricingBasis;
+  unitPriceOverride?: number;
+  taxRatePct?: number;
+  currency?: string;
+  maxCabinetsPerChain?: number;
 }
 
 export type WarningSeverity = "info" | "warning" | "error";
@@ -111,6 +133,7 @@ export interface BuildSheet {
     rows: number;
     cabinetCount: number;
     areaM2: number;
+    areaSqFt: number;
     aspectFraction: string;
     aspectDecimal: number;
   };
@@ -126,6 +149,10 @@ export interface BuildSheet {
     maxKw: number;
     typicalWatts: number;
     typicalKw: number;
+    operatingBrightnessPct: number;
+    brightnessPowerExponent: number;
+    brightnessFactor: number;
+    typicalFormula: string;
     circuits: number;
     mainsVoltage: number;
     circuitAmps: number;
@@ -133,6 +160,7 @@ export interface BuildSheet {
     heatBtuPerHourMax: number;
     heatBtuPerHourTypical: number;
   };
+  powerMap: PowerDistributionMap;
   weight: {
     netKg: number;
     totalKg: number;
@@ -141,20 +169,18 @@ export interface BuildSheet {
     kgPerM2Total: number;
   };
   data: ControllerAllocation;
+  dataMap: DataRoutingMap;
+  bom: SparesAndBomSummary;
   viewingDistance: {
     minMeters: number;
     comfortableMinMeters: number;
     comfortableMaxMeters: number;
+    multiplierMin: number;
+    multiplierMax: number;
+    ruleText: string;
     note: string;
   };
-  cost?: {
-    cabinetsCost: number;
-    controllersCost: number;
-    structureCost: number;
-    installCost: number;
-    totalCost: number;
-    currency: string;
-  };
+  cost?: DetailedCostSummary;
   nearest169Option?: {
     productName: string;
     cols: number;
@@ -359,15 +385,23 @@ function rectIntersectsPolygon(
   return false;
 }
 
-function countPolygonCabinets(
+function getPolygonActiveCells(
   cols: number,
   rows: number,
   cabW: number,
   cabH: number,
   poly: Point2DMm[]
-): number {
-  if (poly.length < 3) return cols * rows;
-  // Normalize polygon minX/minY to 0,0 so it aligns with cell grid
+): GridCell[] {
+  if (poly.length < 3) {
+    const out: GridCell[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        out.push({ row: r, col: c, index: out.length });
+      }
+    }
+    return out;
+  }
+
   let minX = Infinity;
   let minY = Infinity;
   for (const p of poly) {
@@ -376,7 +410,7 @@ function countPolygonCabinets(
   }
   const normalized = poly.map((p) => ({ x: p.x - minX, y: p.y - minY }));
 
-  let count = 0;
+  const cells: GridCell[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const rx1 = c * cabW;
@@ -384,11 +418,14 @@ function countPolygonCabinets(
       const rx2 = rx1 + cabW;
       const ry2 = ry1 + cabH;
       if (rectIntersectsPolygon(rx1, ry1, rx2, ry2, normalized)) {
-        count++;
+        cells.push({ row: r, col: c, index: cells.length });
       }
     }
   }
-  return Math.max(1, count);
+  if (cells.length === 0) {
+    cells.push({ row: 0, col: 0, index: 0 });
+  }
+  return cells;
 }
 
 export function computeBuild(input: BuildInput): BuildSheet {
@@ -414,6 +451,15 @@ export function computeBuild(input: BuildInput): BuildSheet {
     maxWeightLimitKg,
     structureCostPct = 12,
     installCostPct = 15,
+    operatingBrightnessPct = 100,
+    brightnessPowerExponent = 1.0,
+    sparePct = 2,
+    threePhaseBalancing = false,
+    pricingBasis = "cabinet",
+    unitPriceOverride,
+    taxRatePct = 18,
+    currency,
+    maxCabinetsPerChain,
   } = input;
 
   const validationErr = validateBuildInput(input);
@@ -438,12 +484,22 @@ export function computeBuild(input: BuildInput): BuildSheet {
   const diffWidthMm = Number((buildableWidthMm - targetWidthMm).toFixed(2));
   const diffHeightMm = Number((buildableHeightMm - targetHeightMm).toFixed(2));
 
-  const cabinetCount =
+  const activeCells: GridCell[] =
     shape === "custom" && polygonMm && polygonMm.length >= 3
-      ? countPolygonCabinets(cols, rows, cabW, cabH, polygonMm)
-      : cols * rows;
+      ? getPolygonActiveCells(cols, rows, cabW, cabH, polygonMm)
+      : (() => {
+          const cells: GridCell[] = [];
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              cells.push({ row: r, col: c, index: cells.length });
+            }
+          }
+          return cells;
+        })();
 
+  const cabinetCount = activeCells.length;
   const areaM2 = Number(((cabinetCount * cabW * cabH) / 1_000_000).toFixed(4));
+  const areaSqFt = Number((areaM2 * SQFT_PER_SQM).toFixed(2));
 
   const resolutionW = cols * product.cabinetPx.w;
   const resolutionH = rows * product.cabinetPx.h;
@@ -454,15 +510,28 @@ export function computeBuild(input: BuildInput): BuildSheet {
   const aspectFraction = formatAspectFraction(buildableWidthMm, buildableHeightMm);
   const nearestStandard = findNearestStandardResolution(resolutionW, resolutionH);
 
-  // Power
+  // Power & brightness scaling
+  const safeBrightnessPct = Math.max(10, Math.min(160, operatingBrightnessPct));
+  const safeExponent = Math.max(0.2, Math.min(2.5, brightnessPowerExponent));
+  const brightnessFactor = Number(
+    Math.max(0.1, Math.min(1.5, Math.pow(safeBrightnessPct / 100, safeExponent))).toFixed(4)
+  );
   const maxWatts = Number((cabinetCount * product.maxWattsPerCabinet).toFixed(1));
   const maxKw = Number((maxWatts / 1000).toFixed(3));
-  const typicalWatts = Number((maxWatts * product.avgPowerFactor).toFixed(1));
+  const typicalWatts = Number((maxWatts * product.avgPowerFactor * brightnessFactor).toFixed(1));
   const typicalKw = Number((typicalWatts / 1000).toFixed(3));
   const circuitCapacityWatts = Math.max(1, mainsVoltage * circuitAmps * designMargin);
   const circuits = Math.max(1, Math.ceil(maxWatts / circuitCapacityWatts));
   const heatBtuPerHourMax = Math.round(maxWatts * 3.412);
   const heatBtuPerHourTypical = Math.round(typicalWatts * 3.412);
+
+  const powerMap = buildPowerDistributionMap({
+    cells: activeCells,
+    maxWattsPerCabinet: product.maxWattsPerCabinet,
+    typicalWattsPerCabinet: product.maxWattsPerCabinet * product.avgPowerFactor * brightnessFactor,
+    circuitCapacityWatts,
+    threePhaseBalancing,
+  });
 
   // Weight
   const netKg = Number((cabinetCount * product.kgPerCabinet).toFixed(2));
@@ -470,8 +539,25 @@ export function computeBuild(input: BuildInput): BuildSheet {
   const kgPerM2Net = areaM2 > 0 ? Number((netKg / areaM2).toFixed(1)) : 0;
   const kgPerM2Total = areaM2 > 0 ? Number((totalKg / areaM2).toFixed(1)) : 0;
 
-  // Data & Controllers
+  // Data, Controllers & Physical Port Chain Routing
   const data = allocateControllers(totalPixels, cabinetCount, controllers, portPixelCapacity);
+  const dataMap = buildDataRoutingMap({
+    cells: activeCells,
+    cabinetPxW: product.cabinetPx.w,
+    cabinetPxH: product.cabinetPx.h,
+    portPixelCapacity: data.portPixelCapacity,
+    maxCabinetsPerChain: product.maxCabinetsPerChain ?? maxCabinetsPerChain,
+  });
+
+  // Spares & Assumed BOM
+  const bom = buildSparesAndBom({
+    product,
+    cabinetCount,
+    sparePct,
+    data,
+    dataMap,
+    powerMap,
+  });
 
   // Viewing distance (rule of thumb)
   const minMeters = Number(product.pitchMm.toFixed(2));
@@ -479,24 +565,19 @@ export function computeBuild(input: BuildInput): BuildSheet {
   const comfortableMaxMeters = Number((minMeters * viewingMultiplierMax).toFixed(1));
 
   // Optional internal cost
-  let cost: BuildSheet["cost"];
-  if (product.pricePerCabinet !== undefined && product.pricePerCabinet > 0) {
-    const cabinetsCost = Number((cabinetCount * product.pricePerCabinet).toFixed(2));
-    const controllersCost = Number(
-      ((data.controller.price ?? 0) * data.controllersCount).toFixed(2)
-    );
-    const baseEquipment = cabinetsCost + controllersCost;
-    const structureCost = Number((baseEquipment * (structureCostPct / 100)).toFixed(2));
-    const installCost = Number((baseEquipment * (installCostPct / 100)).toFixed(2));
-    cost = {
-      cabinetsCost,
-      controllersCost,
-      structureCost,
-      installCost,
-      totalCost: Number((baseEquipment + structureCost + installCost).toFixed(2)),
-      currency: product.currency || "USD",
-    };
-  }
+  const cost = buildCostSummary({
+    product,
+    cabinetCount,
+    spareCabinets: bom.spareCabinets,
+    areaM2,
+    data,
+    pricingBasis,
+    unitPriceOverride,
+    structureCostPct,
+    installCostPct,
+    taxRatePct,
+    currency,
+  });
 
   // Warnings engine
   const warnings: BuildWarning[] = [];
@@ -617,6 +698,7 @@ export function computeBuild(input: BuildInput): BuildSheet {
       rows,
       cabinetCount,
       areaM2,
+      areaSqFt,
       aspectFraction,
       aspectDecimal,
     },
@@ -632,6 +714,10 @@ export function computeBuild(input: BuildInput): BuildSheet {
       maxKw,
       typicalWatts,
       typicalKw,
+      operatingBrightnessPct: safeBrightnessPct,
+      brightnessPowerExponent: safeExponent,
+      brightnessFactor,
+      typicalFormula: `maxWatts * avgPowerFactor (${product.avgPowerFactor}) * (${safeBrightnessPct}% / 100)^${safeExponent}`,
       circuits,
       mainsVoltage,
       circuitAmps,
@@ -639,6 +725,7 @@ export function computeBuild(input: BuildInput): BuildSheet {
       heatBtuPerHourMax,
       heatBtuPerHourTypical,
     },
+    powerMap,
     weight: {
       netKg,
       totalKg,
@@ -647,10 +734,15 @@ export function computeBuild(input: BuildInput): BuildSheet {
       kgPerM2Total,
     },
     data,
+    dataMap,
+    bom,
     viewingDistance: {
       minMeters,
       comfortableMinMeters,
       comfortableMaxMeters,
+      multiplierMin: viewingMultiplierMin,
+      multiplierMax: viewingMultiplierMax,
+      ruleText: `Min = pitch (${minMeters} m); comfortable = ${viewingMultiplierMin}× to ${viewingMultiplierMax}× pitch`,
       note: "Rule of thumb",
     },
     cost,

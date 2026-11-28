@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "crosscheck": "node scripts/crosscheck.mjs",
     "test:e2e:curve": "node scripts/e2e-curve.mjs",
     "test:e2e:phase1": "node scripts/e2e-phase1.mjs",
     "test:e2e:phase2": "node scripts/e2e-phase2.mjs",

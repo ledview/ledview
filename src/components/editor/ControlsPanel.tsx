@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type {
   MediaAsset,
   LedScreenConfig,
@@ -16,6 +17,7 @@ import { FirstRunTour } from "@/components/editor/FirstRunTour";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   formatArea,
+  formatCurrencyAmount,
   formatDimensionsPair,
   loadUserSettings,
   saveUserSettings,
@@ -25,6 +27,7 @@ import {
   type NumberLocaleFormat,
   type UserSettings,
 } from "@/config/units";
+import type { PricingBasis } from "@/lib/hardware/distribution";
 import {
   Upload,
   Trash2,
@@ -182,6 +185,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   const [refPresetMm, setRefPresetMm] = useState<number>(2100);
   const [refPresetLabel, setRefPresetLabel] = useState<string>("door");
   const [homographyNote, setHomographyNote] = useState<string | null>(null);
+  const [threePhaseBalancing, setThreePhaseBalancing] = useState<boolean>(true);
+  const [pricingBasis, setPricingBasis] = useState<PricingBasis>("cabinet");
+  const [unitPriceDraft, setUnitPriceDraft] = useState<string>("");
 
   const selectedScreen = screens.find((s) => s.id === selectedId) || screens[0] || null;
   const currentShape = selectedScreen ? getGeometryShapeType(selectedScreen.geometry) : "flat";
@@ -250,6 +256,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  const parsedUnitRate = parseFloat(unitPriceDraft);
   const buildResult = useMemo(() => {
     return computeBuildSafe({
       product: activeProduct,
@@ -262,6 +269,14 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       statedViewingDistanceM: selectedScreen?.statedViewingDistanceM,
       viewingMultiplierMin: userSettings.viewingMultiplierMin,
       viewingMultiplierMax: userSettings.viewingMultiplierMax,
+      operatingBrightnessPct: selectedScreen?.brightness ?? 100,
+      brightnessPowerExponent: userSettings.brightnessPowerExponent,
+      sparePct: userSettings.defaultSparePct,
+      threePhaseBalancing,
+      pricingBasis,
+      unitPriceOverride: Number.isFinite(parsedUnitRate) && parsedUnitRate > 0 ? parsedUnitRate : undefined,
+      taxRatePct: userSettings.taxRatePct,
+      currency: userSettings.currency,
     });
   }, [
     activeProduct,
@@ -272,8 +287,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     lightingEnv,
     selectedScreen?.content?.aspectRatio,
     selectedScreen?.statedViewingDistanceM,
+    selectedScreen?.brightness,
     userSettings.viewingMultiplierMin,
     userSettings.viewingMultiplierMax,
+    userSettings.brightnessPowerExponent,
+    userSettings.defaultSparePct,
+    threePhaseBalancing,
+    pricingBasis,
+    parsedUnitRate,
+    userSettings.taxRatePct,
+    userSettings.currency,
   ]);
 
   const buildSheet = useMemo(() => {
@@ -1429,47 +1452,153 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 <span>Full engineering &amp; mounting details</span>
                 <ChevronDown className="size-4 text-[var(--text-2)] group-open:rotate-180 transition-transform" strokeWidth={1.5} />
               </summary>
-              <div className="px-3 pb-3 pt-2 border-t border-[var(--edge)] space-y-1.5 text-[13px] spec-num">
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Requested</span>
-                  <span className="text-right text-[var(--text)]">
-                    {formatDimensionsPair(
-                      buildSheet.size.requestedWidthMm,
-                      buildSheet.size.requestedHeightMm,
-                      userSettings.lengthUnit,
-                      userSettings.numberFormat
-                    )}
-                  </span>
+              <div className="px-3 pb-3 pt-2 border-t border-[var(--edge)] space-y-3 text-[13px] spec-num">
+                <div className="space-y-1.5">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Requested</span>
+                    <span className="text-right text-[var(--text)]">
+                      {formatDimensionsPair(
+                        buildSheet.size.requestedWidthMm,
+                        buildSheet.size.requestedHeightMm,
+                        userSettings.lengthUnit,
+                        userSettings.numberFormat
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Weight (total)</span>
+                    <span className="text-right text-[var(--text)]">
+                      {buildSheet.weight.totalKg.toFixed(1)} kg ({buildSheet.weight.kgPerM2Total} kg/m²)
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Data runs</span>
+                    <span className="text-right text-[var(--accent)]">
+                      {buildSheet.dataMap.physicalPortCount} ports · {buildSheet.data.controllersCount} × {buildSheet.data.controller.name}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Power runs</span>
+                    <span className="text-right text-[var(--text)]">
+                      {buildSheet.powerMap.physicalCircuitsCount} circuits ({buildSheet.power.mainsVoltage}V/{buildSheet.power.circuitAmps}A)
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Heat output</span>
+                    <span className="text-right text-[var(--text)]">
+                      {buildSheet.power.heatBtuPerHourMax.toLocaleString()} BTU/h max
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--text-2)]">Viewing range</span>
+                    <span className="text-right text-[var(--text)]">
+                      {buildSheet.viewingDistance.minMeters}m min · {buildSheet.viewingDistance.comfortableMinMeters}–{buildSheet.viewingDistance.comfortableMaxMeters}m
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-[var(--text-2)] font-sans">
+                    {buildSheet.viewingDistance.ruleText}
+                  </p>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Weight (total)</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.weight.totalKg.toFixed(1)} kg ({buildSheet.weight.kgPerM2Total} kg/m²)
-                  </span>
+
+                {/* 3-phase balancing */}
+                <div className="pt-2 border-t border-[var(--edge)] space-y-1.5 font-sans">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer min-h-[40px]">
+                    <span className="font-medium text-[var(--text)]">Three-phase balance (R/Y/B)</span>
+                    <input
+                      type="checkbox"
+                      checked={threePhaseBalancing}
+                      onChange={(e) => setThreePhaseBalancing(e.target.checked)}
+                      className="size-4 accent-[var(--accent)]"
+                    />
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5 text-center text-[13px] spec-num">
+                    {(["R", "Y", "B"] as const).map((ph) => (
+                      <div key={ph} className="p-1.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)]">
+                        <span className="text-[var(--text-2)] block">Phase {ph}</span>
+                        <span className="font-semibold text-[var(--text)]">
+                          {(buildSheet.powerMap.threePhase.phaseLoadsWatts[ph] / 1000).toFixed(2)} kW
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[13px] text-[var(--text-2)]">
+                    Phase imbalance: {buildSheet.powerMap.threePhase.imbalancePct}%
+                  </p>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Data ports</span>
-                  <span className="text-right text-[var(--accent)]">
-                    {buildSheet.data.portsNeeded} ports · {buildSheet.data.controllersCount} × {buildSheet.data.controller.name}
-                  </span>
+
+                {/* Spares & BOM */}
+                <div className="pt-2 border-t border-[var(--edge)] space-y-1.5 font-sans">
+                  <div className="font-medium text-[var(--text)]">BOM &amp; spares</div>
+                  <div className="space-y-1 text-[13px]">
+                    {buildSheet.bom.items.map((item) => (
+                      <div key={item.key} className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-2)] truncate">
+                          {item.label}
+                          {item.assumed ? " (assumed)" : ""}
+                        </span>
+                        <span className="spec-num text-[var(--text)] shrink-0">
+                          {item.quantity} {item.unit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Receiving cards</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.data.receivingCardsCount} pcs
-                  </span>
+
+                {/* Internal dealer price estimate */}
+                <div className="pt-2 border-t border-[var(--edge)] space-y-2 font-sans">
+                  <div className="font-medium text-[var(--text)]">
+                    Internal dealer estimate (not shared)
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="Pricing unit basis"
+                      value={pricingBasis}
+                      onChange={(e) => setPricingBasis(e.target.value as PricingBasis)}
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--text)]"
+                    >
+                      <option value="cabinet">Per cabinet</option>
+                      <option value="sqft">Per sq ft</option>
+                      <option value="m2">Per m²</option>
+                    </select>
+                    <input
+                      type="number"
+                      aria-label="Dealer unit price rate"
+                      placeholder={`Rate (${userSettings.currency})`}
+                      value={unitPriceDraft}
+                      onChange={(e) => setUnitPriceDraft(e.target.value)}
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--text)] spec-num"
+                    />
+                  </div>
+                  {buildSheet.cost && (
+                    <div className="p-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] space-y-1 text-[13px] spec-num">
+                      <div className="flex justify-between">
+                        <span className="text-[var(--text-2)]">Subtotal (w/ spares &amp; install)</span>
+                        <span>{formatCurrencyAmount(buildSheet.cost.subtotalCost, userSettings.currency, userSettings.numberFormat)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[var(--text-2)]">Tax ({buildSheet.cost.taxRatePct}%)</span>
+                        <span>{formatCurrencyAmount(buildSheet.cost.taxAmount, userSettings.currency, userSettings.numberFormat)}</span>
+                      </div>
+                      <div className="flex justify-between font-semibold text-[var(--accent)]">
+                        <span>Total incl. tax</span>
+                        <span>{formatCurrencyAmount(buildSheet.cost.totalWithTax, userSettings.currency, userSettings.numberFormat)}</span>
+                      </div>
+                      <p className="text-[13px] font-sans text-[var(--text-2)]">
+                        {buildSheet.cost.taxNote}
+                      </p>
+                    </div>
+                  )}
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Heat output</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.power.heatBtuPerHourMax.toLocaleString()} BTU/h max
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-2)]">Viewing range</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.viewingDistance.minMeters}m min · {buildSheet.viewingDistance.comfortableMinMeters}–{buildSheet.viewingDistance.comfortableMaxMeters}m
-                  </span>
+
+                <div className="pt-2 border-t border-[var(--edge)] font-sans">
+                  <Link
+                    href="/how-calculated"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] inline-flex items-center text-[13px] text-[var(--accent)] underline"
+                  >
+                    How these numbers are calculated
+                  </Link>
                 </div>
               </div>
             </details>
@@ -1914,6 +2043,84 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     <option value="en-US">International (150,000)</option>
                   </select>
                 </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Tax % (confirm w/ accountant)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step={0.5}
+                    value={userSettings.taxRatePct}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({
+                        taxRatePct: Math.max(0, parseFloat(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Spare cabinets (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={25}
+                    step={0.5}
+                    value={userSettings.defaultSparePct}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({
+                        defaultSparePct: Math.max(0, parseFloat(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Brightness power factor</span>
+                  <input
+                    type="number"
+                    min={0.2}
+                    max={2.5}
+                    step={0.1}
+                    value={userSettings.brightnessPowerExponent}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({
+                        brightnessPowerExponent: Math.max(0.2, Math.min(2.5, parseFloat(e.target.value) || 1)),
+                      })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Comfortable distance max (×)</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={6}
+                    step={0.5}
+                    value={userSettings.viewingMultiplierMax}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({
+                        viewingMultiplierMax: Math.max(2, parseFloat(e.target.value) || 3),
+                      })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                  />
+                </label>
+              </div>
+              <div className="pt-1">
+                <Link
+                  href="/how-calculated"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[13px] text-[var(--accent)] underline"
+                >
+                  How these numbers are calculated
+                </Link>
               </div>
             </section>
           </div>

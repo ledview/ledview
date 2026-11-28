@@ -28,8 +28,16 @@ export interface Product {
   minCurveRadiusM?: number;
   /** Maximum mechanical lock angle per cabinet in degrees (default 7.5°) */
   maxLockAngleDeg?: number;
+  /** Optional physical cap on cabinets per data port chain (controller/product limit) */
+  maxCabinetsPerChain?: number;
+  /** Optional PSU count per cabinet defined in datasheet */
+  powerSuppliesPerCabinet?: number;
   /** Internal dealer cost/price per cabinet, never shown to customers */
   pricePerCabinet?: number;
+  /** Optional internal dealer price per sq ft */
+  pricePerSqFt?: number;
+  /** Optional internal dealer price per m² */
+  pricePerSqM?: number;
   currency: string;
   /** True for seeded generic entries until dealer edits or confirms */
   isTypical?: boolean;

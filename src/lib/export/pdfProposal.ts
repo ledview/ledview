@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import type { MediaAsset, LedScreenConfig } from "@/types/editor";
 import type { BuildSheet } from "@/lib/hardware/build";
+import { formatCurrencyAmount, loadUserSettings, type CurrencyCode } from "@/config/units";
 import { renderSceneFrame, generateExportFileName } from "./exportEngine";
 
 export interface DealerBranding {
@@ -193,7 +194,9 @@ export async function exportPdfProposal(options: PdfProposalOptions): Promise<st
     : "Prepared with LedView Studio.";
   doc.text(typicalNote, margin, 286);
 
-  // Optional 2nd page: Internal Dealer Pricing
+  const userSettings = loadUserSettings();
+
+  // Optional Pricing Page: Internal Dealer Pricing
   if (includePricingPage && buildSheet.cost) {
     doc.addPage();
     doc.setFillColor(17, 18, 20);
@@ -204,19 +207,24 @@ export async function exportPdfProposal(options: PdfProposalOptions): Promise<st
     doc.text("PROJECT PRICING BREAKDOWN", margin, 13);
 
     const c = buildSheet.cost;
+    const fmt = (v: number) =>
+      formatCurrencyAmount(v, (c.currency || userSettings.currency) as CurrencyCode, userSettings.numberFormat);
     const priceRows: [string, string][] = [
-      [`LED Cabinets (${buildSheet.size.cabinetCount} units)`, `${c.currency} ${c.cabinetsCost.toLocaleString()}`],
-      [`Controllers (${buildSheet.data.controllersCount} × ${buildSheet.data.controller.name})`, `${c.currency} ${c.controllersCost.toLocaleString()}`],
-      ["Mounting Structure Allowance", `${c.currency} ${c.structureCost.toLocaleString()}`],
-      ["Installation & Commissioning", `${c.currency} ${c.installCost.toLocaleString()}`],
-      ["ESTIMATED TOTAL", `${c.currency} ${c.totalCost.toLocaleString()}`],
+      [`LED Cabinets (${buildSheet.size.cabinetCount} units, ${c.pricingBasis} basis)`, fmt(c.cabinetsCost)],
+      [`Spare Cabinets (${buildSheet.bom.spareCabinets} pcs)`, fmt(c.sparesCost)],
+      [`Controllers (${buildSheet.data.controllersCount} × ${buildSheet.data.controller.name})`, fmt(c.controllersCost)],
+      ["Mounting Structure Allowance", fmt(c.structureCost)],
+      ["Installation & Commissioning", fmt(c.installCost)],
+      ["Subtotal before tax", fmt(c.subtotalCost)],
+      [`Estimated Tax (${c.taxRatePct}%)`, fmt(c.taxAmount)],
+      ["ESTIMATED TOTAL (INCL. TAX)", fmt(c.totalWithTax)],
     ];
 
     let py = 32;
     priceRows.forEach(([label, val], idx) => {
       const isTotal = idx === priceRows.length - 1;
       if (isTotal) {
-        doc.setFillColor(11, 114, 133);
+        doc.setFillColor(184, 80, 40);
         doc.rect(margin, py, contentW, 10, "F");
         doc.setTextColor(255, 255, 255);
         doc.setFont("helvetica", "bold");
@@ -231,7 +239,64 @@ export async function exportPdfProposal(options: PdfProposalOptions): Promise<st
       doc.text(val, pageW - margin - 3, py + 6.2, { align: "right" });
       py += 11;
     });
+    doc.setFontSize(8.5);
+    doc.setTextColor(74, 78, 85);
+    doc.text(c.taxNote, margin, py + 4);
   }
+
+  // Calculations & Assumptions Annex (Phase 4 Transparency)
+  doc.addPage();
+  doc.setFillColor(17, 18, 20);
+  doc.rect(0, 0, pageW, 20, "F");
+  doc.setTextColor(244, 243, 239);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text("ANNEX: HOW THESE NUMBERS ARE CALCULATED", margin, 13);
+
+  const annexLines: [string, string][] = [
+    [
+      "Cabinet Snapping",
+      `cols = round(W / ${buildSheet.product.cabinetMm.w}mm) = ${buildSheet.size.cols}, rows = round(H / ${buildSheet.product.cabinetMm.h}mm) = ${buildSheet.size.rows} => ${buildSheet.size.cabinetCount} active cabinets`,
+    ],
+    [
+      "Native Pixel Grid",
+      `${buildSheet.size.cols}x${buildSheet.product.cabinetPx.w} by ${buildSheet.size.rows}x${buildSheet.product.cabinetPx.h} = ${buildSheet.pixels.resolutionW}x${buildSheet.pixels.resolutionH} px (${buildSheet.pixels.megapixels} MP)`,
+    ],
+    [
+      "Typical vs Peak Power",
+      `${buildSheet.power.typicalFormula} = ${buildSheet.power.typicalKw.toFixed(2)} kW typ / ${buildSheet.power.maxKw.toFixed(2)} kW max`,
+    ],
+    [
+      "Electrical Circuits & Balancing",
+      `circuitCap = ${buildSheet.power.mainsVoltage}V x ${buildSheet.power.circuitAmps}A x ${buildSheet.power.designMargin} margin = ${buildSheet.powerMap.circuitCapacityWatts} W => ${buildSheet.powerMap.physicalCircuitsCount} circuits (${buildSheet.powerMap.threePhase.imbalancePct}% R/Y/B imbalance)`,
+    ],
+    [
+      "Data Routing & Port Chains",
+      `${buildSheet.dataMap.physicalPortCount} chains (max ${buildSheet.dataMap.portPixelCapacity.toLocaleString()} px/port) -> ${buildSheet.data.controllersCount} x ${buildSheet.data.controller.name}`,
+    ],
+    [
+      "Spares & Assumed BOM",
+      `Spares = max(1, ceil(${buildSheet.size.cabinetCount} x ${buildSheet.bom.sparePct}%)) = ${buildSheet.bom.spareCabinets}; receiving cards, PSUs (if unset) and cables marked 'assumed'`,
+    ],
+    [
+      "Viewing Distance Heuristic",
+      buildSheet.viewingDistance.ruleText,
+    ],
+  ];
+
+  let ay = 30;
+  doc.setFontSize(9);
+  annexLines.forEach(([heading, body]) => {
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(22, 23, 26);
+    doc.text(heading, margin, ay);
+    ay += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(74, 78, 85);
+    const wrapped = doc.splitTextToSize(body, contentW);
+    doc.text(wrapped, margin, ay);
+    ay += wrapped.length * 4.5 + 5;
+  });
 
   const fileName = generateExportFileName("pdf");
   doc.save(fileName);
