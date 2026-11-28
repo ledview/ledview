@@ -198,7 +198,8 @@ export async function buildProcurementXlsxBytes(options: {
     Props: { CreatedDate: fixedDate },
   }) as ArrayBuffer;
 
-  // Normalize zip entry timestamps for deterministic XLSX byte output
+  // Normalize zip entry timestamps & core.xml modified stamp for deterministic XLSX byte output
+  const fixedIso = fixedDate.toISOString().replace(/\.\d{3}Z$/, "Z");
   const zip = await JSZip.loadAsync(rawArray);
   const detZip = new JSZip();
   const names = Object.keys(zip.files).sort();
@@ -206,6 +207,12 @@ export async function buildProcurementXlsxBytes(options: {
     const file = zip.files[name];
     if (file.dir) {
       detZip.folder(name);
+    } else if (name === "docProps/core.xml") {
+      const xml = (await file.async("string")).replace(
+        /(<dcterms:modified[^>]*>)[^<]*(<\/dcterms:modified>)/,
+        `$1${fixedIso}$2`
+      );
+      detZip.file(name, xml, { date: fixedDate, compression: "DEFLATE" });
     } else {
       const content = await file.async("uint8array");
       detZip.file(name, content, { date: fixedDate, compression: "DEFLATE" });

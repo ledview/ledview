@@ -198,7 +198,7 @@ async function runPlaywrightShapeSweep(findings) {
             seedOrCase: `playwright-dpr${dpr}`,
             eventSequence: [...seq],
             invariant: 5,
-            detail: `Konva and WebGL transforms diverged (dScale=${scaleDiff.toFixed(4)}, dPan=${panDiff.toFixed(2)}, dDpr=${dprDiff})`,
+            detail: `Konva and WebGL transforms diverged (dScale=${scaleDiff.toFixed(4)}, dPan=${panDiff.toFixed(2)}, dDpr=${dprDiff.toFixed(2)} kDpr=${k.dpr} gDpr=${g.dpr.toFixed(3)} cw=${g.canvasW} kv=${k.viewportW})`,
             numbers: { kScale: k.viewScale, gScale: g.viewScale, panDiff, kDpr: k.dpr, gDpr: g.dpr },
           });
         }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, useEffect, useMemo } from "react";
+import React, { useRef, useState, useEffect, useLayoutEffect, useMemo } from "react";
 import { Stage, Layer, Line, Circle, Text } from "react-konva";
 import type Konva from "konva";
 import type { MediaAsset, LedScreenConfig, AnyCornerKey, Point, TransformMode, VanishingLinesData } from "@/types/editor";
@@ -267,8 +267,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   const canvasDpr = viewTransform.dpr;
   const backingSize = useMemo(() => getBackingCanvasSize(viewTransform), [viewTransform]);
 
-  // Keep Konva Layer backing pixel ratio locked identically to WebGL canvasDpr
-  useEffect(() => {
+  // Keep Konva Layer backing pixel ratio locked identically to WebGL canvasDpr synchronously on commit
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     stage.getLayers().forEach((layer) => {
@@ -333,7 +333,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   }, []);
 
   // Push dirty scene updates to WebGL2 renderer (renders strictly on demand using single ViewTransform)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const renderer = rendererRef.current;
     const canvas = glCanvasRef.current;
     if (!useWebGL2 || !renderer || !canvas || !photo || !contained) return;
