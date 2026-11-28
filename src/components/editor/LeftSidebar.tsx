@@ -262,14 +262,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
       </div>
 
-      {/* Industrial Hardware BOM Quick Plaque */}
+      {/* Summary Totals */}
       <div className="p-2.5 border-t border-[#2d2830] bg-[#161418]/90">
         <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-wider text-[#8c8681] mb-1.5">
           <span className="flex items-center gap-1">
             <Cpu className="size-3 text-[#38e1ff]" />
-            Hardware BOM
+            Project Totals
           </span>
-          <span className="text-[#38e1ff] font-bold">LIVE MM</span>
         </div>
         <div className="grid grid-cols-3 gap-1 text-[10px] font-mono bg-[#110f13] p-1.5 rounded border border-[#2d2830]">
           <div>

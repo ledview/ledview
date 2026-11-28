@@ -104,6 +104,7 @@ uniform float u_angleFalloff;
 uniform float u_passType;
 uniform float u_bloomThreshold;
 uniform float u_bloomIntensity;
+uniform float u_uvPhase;
 
 in vec2 v_uv;
 in vec3 v_camPos;
@@ -122,11 +123,12 @@ void main() {
     discard;
   }
 
+  vec2 wrappedUv = vec2(v_uv.x + u_uvPhase, v_uv.y);
   vec3 rgb;
   float alpha = u_opacity * visMask;
 
   if (u_hasContent > 0.5) {
-    vec4 tex = texture(u_contentTex, v_uv);
+    vec4 tex = texture(u_contentTex, wrappedUv);
     rgb = tex.rgb;
     alpha *= tex.a;
 
@@ -145,7 +147,7 @@ void main() {
     rgb *= angleAtten;
 
     // 3. True pitch LED diode dot pattern (fades smoothly below 1.5 screen px)
-    vec2 ledCoord = v_uv * max(vec2(1.0), u_ledPixels);
+    vec2 ledCoord = wrappedUv * max(vec2(1.0), u_ledPixels);
     vec2 ddx = dFdx(ledCoord);
     vec2 ddy = dFdy(ledCoord);
     float ledCellPx = 1.0 / max(0.00001, max(length(ddx), length(ddy)));
@@ -177,7 +179,7 @@ void main() {
 
   // 5. Anti-aliased cabinet seams from cabinet UVs
   if (u_showCabinetGrid > 0.5) {
-    vec2 cabUv = v_uv * max(vec2(1.0), u_cabinetGrid);
+    vec2 cabUv = wrappedUv * max(vec2(1.0), u_cabinetGrid);
     vec2 fw = max(fwidth(cabUv), vec2(0.00001));
     vec2 distToEdge = min(fract(cabUv), 1.0 - fract(cabUv)) / fw;
     float innerMask = step(0.002, v_uv.x) * step(v_uv.x, 0.998) * step(0.002, v_uv.y) * step(v_uv.y, 0.998);

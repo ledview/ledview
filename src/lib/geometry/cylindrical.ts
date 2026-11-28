@@ -15,7 +15,8 @@ export function generateCylindricalMesh(
   curveIntensity: number = 45,
   _resolution: number = 8,
   radiusMm?: number,
-  heightMm: number = 3000
+  heightMm: number = 3000,
+  wrapAngleDeg: number = 0
 ): DeformableMesh {
   void _resolution;
   const clamped = Math.max(5, Math.min(100, Math.abs(curveIntensity)));
@@ -31,6 +32,7 @@ export function generateCylindricalMesh(
 
   const uSegs = Math.min(64, Math.max(16, Math.round(clamped / 3)));
   const vSegs = 12;
+  const spinPhase = (((wrapAngleDeg % 360) + 360) % 360) / 360;
 
   const vertices: Point[] = [];
   const uvs: Point[] = [];
@@ -47,7 +49,7 @@ export function generateCylindricalMesh(
       const z = R * (Math.cos(phi) - Math.cos(maxPhi)); // bulges toward viewer (+Z)
       const pt = projectPoint({ x, y, z }, pose.K, pose.R, pose.t);
       vertices.push({ x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10 });
-      uvs.push({ x: u, y: v });
+      uvs.push({ x: u + spinPhase, y: v });
     }
   }
 

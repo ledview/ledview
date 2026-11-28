@@ -98,7 +98,7 @@ function serializeStructureKey(
     return `${base}:${geom.curveIntensity}:${geom.curveMode ?? ""}:${geom.radiusMm ?? ""}:${geom.arcDirection ?? ""}`;
   }
   if (geom.type === "cylindrical") {
-    return `${base}:${geom.curveIntensity}:${geom.radiusMm ?? ""}`;
+    return `${base}:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}`;
   }
   if (geom.type === "l-shape") {
     return `${base}:${geom.splitRatio ?? 0.5}`;
@@ -130,7 +130,7 @@ function serializeGeometryKey(
     geom.type === "curved"
       ? `:${geom.curveIntensity}:${geom.curveMode ?? ""}:${geom.radiusMm ?? ""}:${geom.arcDirection ?? ""}`
       : geom.type === "cylindrical"
-      ? `:${geom.curveIntensity}:${geom.radiusMm ?? ""}`
+      ? `:${geom.curveIntensity}:${geom.radiusMm ?? ""}:${geom.wrapAngleDeg ?? 0}`
       : "";
   return `${geom.type}:${base}${curvedExtra}:${c.topLeft.x},${c.topLeft.y},${c.topRight.x},${c.topRight.y},${c.bottomRight.x},${c.bottomRight.y},${c.bottomLeft.x},${c.bottomLeft.y}`;
 }
@@ -190,8 +190,6 @@ export class WebGL2SceneRenderer {
   private readonly liveGeometryOverrides = new Map<string, ScreenGeometry>();
   private readonly videoDirtyScreens = new Set<string>();
   private readonly trackedVideos = new Map<HTMLVideoElement, { cancel: () => void }>();
-  private sizeRebuildTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private allowSizeRebuilds = new Set<string>();
 
   private state: WebGLRenderState = {
     background: null,
@@ -496,7 +494,12 @@ export class WebGL2SceneRenderer {
     return this.photoTex;
   }
 
-  private syncScreenContentTexture(rec: ScreenGpuRecord, content: MediaAsset | null, screenId: string): WebGLTexture {
+  private syncScreenContentTexture(
+    rec: ScreenGpuRecord,
+    content: MediaAsset | null,
+    screenId: string,
+    wrapRepeat: boolean = false
+  ): WebGLTexture {
     const gl = this.gl;
     if (!content) return this.dummyBlackTex;
     const src = this.getMediaTextureSource(content);
@@ -506,12 +509,13 @@ export class WebGL2SceneRenderer {
     if (!rec.contentTex) {
       rec.contentTex = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       if (this.anisoExt) {
         gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
       }
     }
+    gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
 
     const dirtyVideo = isVideo && (this.videoDirtyScreens.has(screenId) || rec.contentSource !== src);
     const needsUpload = rec.contentSource !== src || rec.contentIsVideo !== isVideo || dirtyVideo;
@@ -721,24 +725,6 @@ export class WebGL2SceneRenderer {
     }
 
     const structureKey = serializeStructureKey(activeGeom, cols, rows, cabW, cabH);
-    const isInitial = rec.wings.length === 0;
-    const structureChanged = !isInitial && rec.structureKey !== structureKey;
-
-    if (structureChanged && !this.state.immediateRebuild && !this.allowSizeRebuilds.has(screen.id)) {
-      const existing = this.sizeRebuildTimers.get(screen.id);
-      if (existing) clearTimeout(existing);
-      this.sizeRebuildTimers.set(
-        screen.id,
-        setTimeout(() => {
-          this.sizeRebuildTimers.delete(screen.id);
-          this.allowSizeRebuilds.add(screen.id);
-          this.markDirty();
-        }, 32)
-      );
-      return rec;
-    }
-
-    this.allowSizeRebuilds.delete(screen.id);
 
     if (rec.geometryKey !== geomKey) {
       this.deleteWingBuffers(rec.wings);
@@ -795,7 +781,12 @@ export class WebGL2SceneRenderer {
     const prog = this.screenProg;
     gl.useProgram(prog);
 
-    const contentTex = this.syncScreenContentTexture(rec, screen.content, screen.id);
+    const contentTex = this.syncScreenContentTexture(
+      rec,
+      screen.content,
+      screen.id,
+      screen.geometry.type === "cylindrical"
+    );
     const { tex: occTex, hasMask } = this.syncOcclusionTexture(rec, screen.occlusionMasks, photoW, photoH);
     const hasContent = Boolean(screen.content && screen.content.element);
 
@@ -839,6 +830,11 @@ export class WebGL2SceneRenderer {
       gl.getUniformLocation(prog, "u_bloomIntensity"),
       Math.min(0.24, Math.max(0.08, (product.nits / 3500) * 0.16))
     );
+    const uvPhase =
+      screen.geometry.type === "cylindrical"
+        ? ((((screen.geometry.wrapAngleDeg ?? 0) % 360) + 360) % 360) / 360
+        : 0;
+    gl.uniform1f(gl.getUniformLocation(prog, "u_uvPhase"), uvPhase);
     gl.uniform1f(gl.getUniformLocation(prog, "u_viewScale"), viewScale);
     gl.uniform2f(gl.getUniformLocation(prog, "u_panOffset"), panOffset.x, panOffset.y);
     gl.uniform2f(gl.getUniformLocation(prog, "u_viewport"), viewportW, viewportH);
@@ -1105,11 +1101,6 @@ export class WebGL2SceneRenderer {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    for (const timer of this.sizeRebuildTimers.values()) {
-      clearTimeout(timer);
-    }
-    this.sizeRebuildTimers.clear();
-    this.allowSizeRebuilds.clear();
     for (const handle of this.trackedVideos.values()) {
       handle.cancel();
     }

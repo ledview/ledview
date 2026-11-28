@@ -605,7 +605,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   type="button"
                   disabled={isUploading}
                   onClick={() =>
-                    onLoadSamplePhoto("/showcase/showcase_01.png", "sample-auditorium.png")
+                    onLoadSamplePhoto("/api/fixture-photo?name=auditorium-stage.jpg", "auditorium-stage.jpg")
                   }
                   className="px-4 py-2 rounded-full border border-[#38e1ff]/50 bg-[#121013] hover:bg-[#252227] text-[#38e1ff] text-xs font-mono font-bold uppercase tracking-wider transition-colors"
                 >
@@ -615,37 +615,51 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             </div>
 
             {onLoadSamplePhoto && (
-              <div className="flex items-center justify-center gap-2 mt-3 text-[10px] font-mono text-[#8c8681]">
-                <span>Quick samples:</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onLoadSamplePhoto("/showcase/showcase_03.png", "sample-retail-corner.png")
-                  }
-                  className="underline hover:text-[#38e1ff]"
-                >
-                  Retail Corner
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onLoadSamplePhoto("/showcase/showcase_02.png", "sample-lobby-column.png")
-                  }
-                  className="underline hover:text-[#38e1ff]"
-                >
-                  Hotel Lobby
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onLoadSamplePhoto("/showcase/showcase_11.png", "sample-control-room.png")
-                  }
-                  className="underline hover:text-[#38e1ff]"
-                >
-                  Control Room
-                </button>
+              <div className="mt-4">
+                <div className="text-[10px] font-mono text-[#8c8681] mb-2">
+                  Or start with a real sample site photo:
+                </div>
+                <div className="grid grid-cols-3 gap-2.5 text-left">
+                  {[
+                    {
+                      label: "Auditorium Stage",
+                      thumb: "/samples/auditorium-stage.webp",
+                      url: "/api/fixture-photo?name=auditorium-stage.jpg",
+                      file: "auditorium-stage.jpg",
+                    },
+                    {
+                      label: "Exterior Facade",
+                      thumb: "/samples/brown-facade.webp",
+                      url: "/api/fixture-photo?name=brown-facade.jpg",
+                      file: "brown-facade.jpg",
+                    },
+                    {
+                      label: "Building Corner",
+                      thumb: "/samples/ksfe-corner.webp",
+                      url: "/api/fixture-photo?name=ksfe-corner.jpg",
+                      file: "ksfe-corner.jpg",
+                    },
+                  ].map((s) => (
+                    <button
+                      key={s.file}
+                      type="button"
+                      disabled={isUploading}
+                      data-testid={`sample-thumb-${s.file}`}
+                      onClick={() => onLoadSamplePhoto(s.url, s.file)}
+                      className="group rounded-lg border border-[#2d2830] hover:border-[#38e1ff] bg-[#121013] overflow-hidden text-left transition-colors"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={s.thumb}
+                        alt={s.label}
+                        className="w-full h-16 object-cover"
+                      />
+                      <div className="px-2 py-1 text-[10px] font-mono text-[#d4cfc9] group-hover:text-white truncate">
+                        {s.label}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

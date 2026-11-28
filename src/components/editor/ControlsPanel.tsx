@@ -122,7 +122,6 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   onResetPerspective,
   onLedContentUpload,
   onRemoveLedContent,
-  onRotateScreen,
   onUpdatePhysicalSpec,
   onAddCustomPoint,
   onRemoveCustomPoint,
@@ -925,6 +924,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 direction,
               });
               const maxLock = activeProduct.maxLockAngleDeg ?? 7.5;
+              const minSafeRM = Math.max(
+                1.5,
+                Math.ceil((arc.arcLengthMm / Math.PI) / 100) / 10
+              );
               const radiusTooTight =
                 activeProduct.minCurveRadiusM !== undefined &&
                 arc.radiusMm / 1000 < activeProduct.minCurveRadiusM;
@@ -948,18 +951,26 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                       <button
                         key={dir}
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const nextArc = computeArcSpec({
+                            arcLengthMm: buildSheet.size.buildableWidthMm,
+                            rows: buildSheet.size.rows,
+                            cabW: activeProduct.cabinetMm.w,
+                            cabH: activeProduct.cabinetMm.h,
+                            radiusMm: arc.radiusMm,
+                            direction: dir,
+                          });
                           onUpdateScreen(selectedScreen.id, {
                             geometry: {
                               ...geom,
                               arcDirection: dir,
                               curveMode: dir === "concave" ? "inside" : "outside",
                               curveIntensity: dir === "concave" ? -Math.abs(geom.curveIntensity || 35) : Math.abs(geom.curveIntensity || 35),
-                              radiusMm: arc.radiusMm,
-                              centralAngleDeg: arc.centralAngleDeg,
+                              radiusMm: nextArc.radiusMm,
+                              centralAngleDeg: nextArc.centralAngleDeg,
                             },
-                          })
-                        }
+                          });
+                        }}
                         className={`py-1 rounded text-[9px] font-mono border capitalize ${
                           direction === dir
                             ? "bg-[#ffab3d]/20 border-[#ffab3d] text-[#ffab3d] font-bold"
@@ -972,8 +983,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     <div className="flex items-center bg-[#110f13] border border-[#2d2830] rounded px-1">
                       <input
                         type="number"
-                        step={0.5}
-                        min={1.0}
+                        step={0.1}
+                        min={minSafeRM}
                         max={50}
                         value={Number((arc.radiusMm / 1000).toFixed(1))}
                         onChange={(e) => {
@@ -991,7 +1002,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           onUpdateScreen(selectedScreen.id, {
                             geometry: {
                               ...geom,
-                              radiusMm: newRMm,
+                              radiusMm: nextArc.radiusMm,
                               centralAngleDeg: nextArc.centralAngleDeg,
                               arcDirection: direction,
                             },
@@ -1008,10 +1019,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   <div className="space-y-1">
                     <input
                       type="range"
-                      min={1.5}
+                      aria-label="Arc radius in metres"
+                      min={minSafeRM}
                       max={30}
-                      step={0.5}
-                      value={Math.min(30, Math.max(1.5, Number((arc.radiusMm / 1000).toFixed(1))))}
+                      step={0.1}
+                      value={Math.min(30, Math.max(minSafeRM, Number((arc.radiusMm / 1000).toFixed(1))))}
                       onChange={(e) => {
                         const newRMm = parseFloat(e.target.value) * 1000;
                         const nextArc = computeArcSpec({
@@ -1025,7 +1037,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         onUpdateScreen(selectedScreen.id, {
                           geometry: {
                             ...geom,
-                            radiusMm: newRMm,
+                            radiusMm: nextArc.radiusMm,
                             centralAngleDeg: nextArc.centralAngleDeg,
                             arcDirection: direction,
                           },
@@ -1051,7 +1063,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                             onUpdateScreen(selectedScreen.id, {
                               geometry: {
                                 ...geom,
-                                radiusMm: newRMm,
+                                radiusMm: nextArc.radiusMm,
                                 centralAngleDeg: nextArc.centralAngleDeg,
                                 arcDirection: direction,
                               },
@@ -1101,28 +1113,35 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               );
             })()}
 
-            {currentShape === "cylindrical" && (
-              <div className="rounded-lg border border-[#38e1ff]/40 bg-[#38e1ff]/5 p-2 space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-[#38e1ff] font-bold">Column Spin</span>
-                  <span>{Math.round(selectedScreen.rotation ?? 0)}°</span>
+            {currentShape === "cylindrical" && selectedScreen.geometry.type === "cylindrical" && (() => {
+              const cylGeom = selectedScreen.geometry;
+              const spinDeg = Math.round(cylGeom.wrapAngleDeg ?? 0);
+              return (
+                <div className="rounded-lg border border-[#38e1ff]/40 bg-[#38e1ff]/5 p-2 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-[#38e1ff] font-bold">Column Spin</span>
+                    <span>{spinDeg}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Column spin angle in degrees"
+                    min={0}
+                    max={360}
+                    step={5}
+                    value={spinDeg}
+                    onChange={(e) =>
+                      onUpdateScreen(selectedScreen.id, {
+                        geometry: {
+                          ...cylGeom,
+                          wrapAngleDeg: parseInt(e.target.value, 10),
+                        },
+                      })
+                    }
+                    className="w-full accent-[#38e1ff] cursor-pointer h-1.5 bg-[#121013] rounded-lg"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={360}
-                  step={5}
-                  value={selectedScreen.rotation ?? 0}
-                  onChange={(e) =>
-                    onRotateScreen?.(
-                      selectedScreen.id,
-                      parseInt(e.target.value, 10) - (selectedScreen.rotation ?? 0)
-                    )
-                  }
-                  className="w-full accent-[#38e1ff] cursor-pointer h-1.5 bg-[#121013] rounded-lg"
-                />
-              </div>
-            )}
+              );
+            })()}
 
             {currentShape === "custom" && (
               <div className="rounded-lg border border-[#38e1ff]/40 bg-[#38e1ff]/5 p-2 space-y-1.5">

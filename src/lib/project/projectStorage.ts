@@ -12,14 +12,16 @@ const AUTOSAVE_KEY = "ledview_autosave_project";
  * Converts a MediaAsset into a lightweight serialized object with base64 dataUrl.
  */
 export async function serializeMediaAsset(
-  asset: MediaAsset | null
+  asset: MediaAsset | null,
+  options?: { compactForStorage?: boolean }
 ): Promise<SerializedMediaAsset | null> {
   if (!asset) return null;
 
   let dataUrl: string | undefined = undefined;
+  const compact = options?.compactForStorage ?? false;
 
   try {
-    if (asset.file) {
+    if (!compact && asset.file && asset.file.size > 0) {
       dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);
@@ -27,19 +29,33 @@ export async function serializeMediaAsset(
         reader.readAsDataURL(asset.file);
       });
     } else if (
-      (typeof HTMLImageElement !== "undefined" &&
+      typeof document !== "undefined" &&
+      asset.element &&
+      ((typeof HTMLImageElement !== "undefined" &&
         asset.element instanceof HTMLImageElement &&
         asset.element.complete) ||
-      (typeof ImageBitmap !== "undefined" && asset.element instanceof ImageBitmap)
+        (typeof ImageBitmap !== "undefined" && asset.element instanceof ImageBitmap) ||
+        (typeof HTMLCanvasElement !== "undefined" && asset.element instanceof HTMLCanvasElement))
     ) {
+      const maxDim = compact ? 1600 : Math.max(asset.width, asset.height);
+      const scale = Math.min(1, maxDim / Math.max(1, asset.width, asset.height));
       const canvas = document.createElement("canvas");
-      canvas.width = asset.width;
-      canvas.height = asset.height;
+      canvas.width = Math.max(1, Math.round(asset.width * scale));
+      canvas.height = Math.max(1, Math.round(asset.height * scale));
       const ctx = canvas.getContext("2d");
       if (ctx) {
-        ctx.drawImage(asset.element, 0, 0, asset.width, asset.height);
-        dataUrl = canvas.toDataURL("image/png");
+        ctx.drawImage(asset.element, 0, 0, canvas.width, canvas.height);
+        dataUrl = compact
+          ? canvas.toDataURL("image/jpeg", 0.82)
+          : canvas.toDataURL("image/png");
       }
+    } else if (asset.file) {
+      dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(asset.file);
+      });
     }
   } catch (err) {
     console.warn("Failed to encode media asset to dataUrl:", err);
@@ -208,13 +224,14 @@ export function deserializeScreenConfig(
 export async function buildProjectDocument(
   background: MediaAsset | null,
   screens: LedScreenConfig[],
-  projectName: string = "LedView-Project"
+  projectName: string = "LedView-Project",
+  options?: { compactForStorage?: boolean }
 ): Promise<LedViewProject> {
-  const serializedBg = await serializeMediaAsset(background);
+  const serializedBg = await serializeMediaAsset(background, options);
 
   const serializedScreens: SerializedLedScreenConfig[] = await Promise.all(
     screens.map(async (s) =>
-      serializeScreenConfig(s, await serializeMediaAsset(s.content))
+      serializeScreenConfig(s, await serializeMediaAsset(s.content, options))
     )
   );
 

@@ -136,10 +136,14 @@ function buildCurvedWing(
   const chordW = solved.refWidthMm;
   const chordH = solved.refHeightMm;
 
-  const projTL = projectPoint({ x: 0, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projTR = projectPoint({ x: chordW, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projBR = projectPoint({ x: chordW, y: 0, z: 0 }, solved.K, solved.R, solved.t);
-  const projBL = projectPoint({ x: 0, y: 0, z: 0 }, solved.K, solved.R, solved.t);
+  const halfChord = arc.chordWidthMm / 2;
+  const xLeft = chordW / 2 - halfChord;
+  const xRight = chordW / 2 + halfChord;
+
+  const projTL = projectPoint({ x: xLeft, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
+  const projTR = projectPoint({ x: xRight, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
+  const projBR = projectPoint({ x: xRight, y: 0, z: 0 }, solved.K, solved.R, solved.t);
+  const projBL = projectPoint({ x: xLeft, y: 0, z: 0 }, solved.K, solved.R, solved.t);
 
   const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
   const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };

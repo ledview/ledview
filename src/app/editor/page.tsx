@@ -15,8 +15,6 @@ import {
   Undo2,
   Redo2,
   HelpCircle,
-  CheckCircle2,
-  Circle,
   PlayCircle,
   X,
 } from "lucide-react";
@@ -101,6 +99,7 @@ export default function EditorPage() {
 
   const projectFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const didInitQueryRef = React.useRef<boolean>(false);
+  const pendingModelRef = React.useRef<string | null>(null);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [isOcclusionMode, setIsOcclusionMode] = useState(false);
@@ -187,7 +186,32 @@ export default function EditorPage() {
     const sample = params.get("sample");
 
     if (sample && !background) {
-      loadSamplePhoto("/showcase/showcase_01.png", "sample-auditorium.png");
+      if (model) pendingModelRef.current = model;
+      const sampleMap: Record<string, { url: string; file: string }> = {
+        auditorium: {
+          url: "/api/fixture-photo?name=auditorium-stage.jpg",
+          file: "auditorium-stage.jpg",
+        },
+        facade: {
+          url: "/api/fixture-photo?name=brown-facade.jpg",
+          file: "brown-facade.jpg",
+        },
+        corner: {
+          url: "/api/fixture-photo?name=ksfe-corner.jpg",
+          file: "ksfe-corner.jpg",
+        },
+        storefront: {
+          url: "/api/fixture-photo?name=feroze-storefront.jpg",
+          file: "feroze-storefront.jpg",
+        },
+        window: {
+          url: "/api/fixture-photo?name=window-opening.jpg",
+          file: "window-opening.jpg",
+        },
+      };
+      const picked = sampleMap[sample] || sampleMap.auditorium;
+      loadSamplePhoto(picked.url, picked.file);
+      return;
     }
 
     if (model && screens.length === 0) {
@@ -207,6 +231,27 @@ export default function EditorPage() {
       }
     }
   }, [background, screens.length, addLedScreen, loadSamplePhoto]);
+
+  // Place requested query-param screen centered once the sample photo finishes decoding
+  useEffect(() => {
+    const model = pendingModelRef.current;
+    if (!model || !background || screens.length > 0) return;
+    pendingModelRef.current = null;
+    if (model === "column_wrap") {
+      addLedScreen("cylindrical");
+    } else if (model === "corner_90") {
+      addLedScreen("l-shape");
+    } else if (model === "curved_stage") {
+      addLedScreen("curved");
+    } else if (model === "custom_poly") {
+      addLedScreen("custom");
+    } else if (model === "multi_screen") {
+      addLedScreen("flat");
+      setTimeout(() => addLedScreen("curved"), 60);
+    } else if (model === "flat_wall") {
+      addLedScreen("flat");
+    }
+  }, [background, screens.length, addLedScreen]);
 
   const handleReferenceScaleComplete = (p1: Point, p2: Point) => {
     const mmPerPx = computeMmPerPixelFromReference(p1, p2, refScaleConfig.lengthMm);
@@ -249,14 +294,6 @@ export default function EditorPage() {
     }
     setIsLensCalibMode(false);
   };
-
-  const completedStepsCount = [
-    checklist.placed,
-    checklist.scaled,
-    checklist.product,
-    checklist.grid,
-    checklist.shared,
-  ].filter(Boolean).length;
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#121013] text-[#f3eee9] font-sans selection:bg-[#38e1ff]/30">
@@ -308,10 +345,6 @@ export default function EditorPage() {
               <Redo2 className="size-3.5" />
             </button>
           </div>
-
-          <span className="hidden md:inline-block text-[9px] font-mono uppercase bg-[#1c191d] px-2 py-0.5 rounded border border-[#2d2830] text-[#a59f99]">
-            {screens.length} {screens.length === 1 ? "Display" : "Displays"} · 1:1 MM
-          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -493,53 +526,6 @@ export default function EditorPage() {
             if (action === "share") updateChecklist({ shared: true });
           }}
         />
-
-        {/* First-Run Onboarding Checklist (Part G — Dismissible, remembers progress) */}
-        {!checklist.dismissed && completedStepsCount < 5 && (
-          <div className="absolute bottom-4 left-[252px] z-20 w-64 rounded-xl border border-[#2d2830] bg-[#1c191d]/95 backdrop-blur-md p-3 shadow-2xl text-[10.5px] font-mono">
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <div className="font-bold text-[#f3eee9] uppercase text-[10px]">
-                  First Quote Checklist
-                </div>
-                <div className="text-[9px] text-[#38e1ff]">
-                  about 12 minutes · {completedStepsCount}/5 done
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => updateChecklist({ dismissed: true })}
-                className="text-[#8c8681] hover:text-white p-0.5"
-                title="Dismiss checklist"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              {[
-                { key: "placed", label: "Place an LED screen", done: checklist.placed },
-                { key: "scaled", label: "Set the real size (mm)", done: checklist.scaled },
-                { key: "product", label: "Choose a hardware product", done: checklist.product },
-                { key: "grid", label: "Toggle the cabinet grid", done: checklist.grid },
-                { key: "shared", label: "Copy, PDF, or share link", done: checklist.shared },
-              ].map((item) => (
-                <div
-                  key={item.key}
-                  className={`flex items-center gap-2 ${
-                    item.done ? "text-emerald-400 line-through opacity-75" : "text-[#d4cfc9]"
-                  }`}
-                >
-                  {item.done ? (
-                    <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
-                  ) : (
-                    <Circle className="size-3 text-[#544e57] shrink-0" />
-                  )}
-                  <span>{item.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </main>
 
       {/* Keyboard Shortcuts (?) Modal */}

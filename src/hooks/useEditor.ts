@@ -224,7 +224,7 @@ export function useEditor() {
       });
       return previous;
     });
-  }, [setScreens]);
+  }, []);
 
   const redo = useCallback(() => {
     const future = historyFutureRef.current;
@@ -239,7 +239,7 @@ export function useEditor() {
       });
       return next;
     });
-  }, [setScreens]);
+  }, []);
 
   // Track media assets for cleanup
   const backgroundRef = useRef<MediaAsset | null>(null);
@@ -256,7 +256,7 @@ export function useEditor() {
         cleanUpMediaAsset(screen.content);
       });
     };
-  }, [setScreens]);
+  }, []);
 
   // Compute if any video is active (for continuous 60fps canvas redraw loop)
   const hasActiveVideo =
@@ -488,17 +488,17 @@ export function useEditor() {
               newPoints = createHexagonPreset(bounds);
               break;
           }
-          return {
-            ...s,
-            geometry: {
-              type: "custom",
-              points: newPoints,
-            },
-          };
-        })
-      );
+      return {
+        ...s,
+        geometry: {
+          type: "custom",
+          points: newPoints,
+        },
+      };
+    })
+  );
     },
-    []
+    [setScreens]
   );
 
   const updateScreenCorners = useCallback((id: string, corners: CornerPoints) => {
@@ -559,8 +559,9 @@ export function useEditor() {
 
           const qKey = cornerKey as CornerKey;
           const currentCorners = getScreenCorners(s.geometry);
-          const boundedPoint = background
-            ? clampHandleToPhotoMargin(point, background.width, background.height, 0.2)
+          const bg = backgroundRef.current;
+          const boundedPoint = bg
+            ? clampHandleToPhotoMargin(point, bg.width, bg.height, 0.2)
             : point;
           const nextCorners = {
             ...currentCorners,
@@ -582,7 +583,7 @@ export function useEditor() {
         })
       );
     },
-    []
+    [setScreens]
   );
 
   const moveScreen = useCallback((id: string, dx: number, dy: number) => {
@@ -681,7 +682,7 @@ export function useEditor() {
         })
       );
     },
-    []
+    [setScreens]
   );
 
   const resetScreenPerspective = useCallback((id: string) => {
@@ -800,7 +801,7 @@ export function useEditor() {
     cleanUpMediaAsset(backgroundRef.current);
     setBackground(null);
     setSelectedId(null);
-  }, [setScreens]);
+  }, []);
 
   // Load a built-in sample site photo so dealers never start at a blank screen
   const loadSamplePhoto = useCallback(
@@ -865,7 +866,7 @@ export function useEditor() {
         return false;
       }
     },
-    []
+    [setScreens]
   );
 
   const removeLedContent = useCallback((screenId: string) => {
@@ -952,22 +953,27 @@ export function useEditor() {
     if (existing && existing.screens && existing.screens.length > 0) {
       setHasAutosavedProject(true);
     }
-  }, [setScreens]);
+  }, []);
 
   // Debounced autosave to localStorage
   useEffect(() => {
     if (!background && screens.length === 0) return;
     const timer = setTimeout(async () => {
       try {
-        const doc = await buildProjectDocument(background, screens, "Autosaved Scene");
-        saveProjectToLocalStorage(doc);
+        let doc = await buildProjectDocument(background, screens, "Autosaved Scene");
+        if (!saveProjectToLocalStorage(doc)) {
+          doc = await buildProjectDocument(background, screens, "Autosaved Scene", {
+            compactForStorage: true,
+          });
+          saveProjectToLocalStorage(doc);
+        }
         setHasAutosavedProject(true);
       } catch {
         // Safe ignore
       }
-    }, 2000);
+    }, 800);
     return () => clearTimeout(timer);
-  }, [setScreens, ]);
+  }, [background, screens]);
 
   // Save current project to file and localStorage
   const saveProjectToFile = useCallback(
@@ -976,7 +982,12 @@ export function useEditor() {
         const projectName = name || `LedView-${new Date().toISOString().slice(0, 10)}`;
         const doc = await buildProjectDocument(background, screens, projectName);
         downloadProjectFile(doc);
-        saveProjectToLocalStorage(doc);
+        if (!saveProjectToLocalStorage(doc)) {
+          const compactDoc = await buildProjectDocument(background, screens, projectName, {
+            compactForStorage: true,
+          });
+          saveProjectToLocalStorage(compactDoc);
+        }
         setHasAutosavedProject(true);
         return true;
       } catch (err: unknown) {
@@ -996,8 +1007,8 @@ export function useEditor() {
         setError(null);
 
         // Clean existing media assets
-        if (background) cleanUpMediaAsset(background);
-        screens.forEach((s) => {
+        if (backgroundRef.current) cleanUpMediaAsset(backgroundRef.current);
+        screensRef.current.forEach((s) => {
           if (s.content) cleanUpMediaAsset(s.content);
         });
 
@@ -1030,7 +1041,7 @@ export function useEditor() {
         setIsUploading(false);
       }
     },
-    [background, screens]
+    [setScreens]
   );
 
   // Load project from an uploaded .ledview or .json file
@@ -1053,7 +1064,7 @@ export function useEditor() {
     const doc = loadProjectFromLocalStorage();
     if (!doc) return false;
     return await loadProjectFromDoc(doc);
-  }, [setScreens, ]);
+  }, [loadProjectFromDoc]);
 
   const selectedScreen = screens.find((s) => s.id === selectedId) || null;
 
@@ -1073,7 +1084,7 @@ export function useEditor() {
         )
       );
     },
-    []
+    [setScreens]
   );
 
   const removeOcclusionMask = useCallback((id: string, maskId: string) => {
@@ -1084,7 +1095,7 @@ export function useEditor() {
           : s
       )
     );
-  }, []);
+  }, [setScreens]);
 
   const updateOcclusionMaskFeather = useCallback((id: string, maskId: string, featherPx: number) => {
     const clampedFeather = Math.max(0, Math.min(4, featherPx));
@@ -1100,7 +1111,7 @@ export function useEditor() {
           : s
       )
     );
-  }, []);
+  }, [setScreens]);
 
   return {
     background,

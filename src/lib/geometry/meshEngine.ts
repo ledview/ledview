@@ -61,8 +61,17 @@ export function generateMeshForGeometry(
         camCtx?.lensSource
       );
 
-    case "cylindrical":
-      return generateCylindricalMesh(geom.corners, geom.curveIntensity, 8, geom.radiusMm);
+    case "cylindrical": {
+      const cylH = rows && (cabH ?? camCtx?.cabH) ? rows * (cabH ?? camCtx?.cabH ?? 500) : 3000;
+      return generateCylindricalMesh(
+        geom.corners,
+        geom.curveIntensity,
+        8,
+        geom.radiusMm,
+        cylH,
+        geom.wrapAngleDeg ?? 0
+      );
+    }
 
     case "l-shape":
       return generateLShapeMesh(geom.points, geom.splitRatio ?? 0.5, 6);

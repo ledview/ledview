@@ -64,6 +64,7 @@ export interface CylindricalGeometry {
   corners: CornerPoints;
   curveIntensity: number; // 0 to 100, default 45
   radiusMm?: number;
+  wrapAngleDeg?: number;
 }
 
 /**
