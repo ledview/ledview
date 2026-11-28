@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type {
   MediaAsset,
   LedScreenConfig,
@@ -12,16 +12,24 @@ import type {
   CurveMode,
 } from "@/types/editor";
 import { computeReliabilitySummary } from "@/lib/geometry/guards";
+import { FirstRunTour } from "@/components/editor/FirstRunTour";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import {
+  formatArea,
+  formatDimensionsPair,
+  loadUserSettings,
+  saveUserSettings,
+  type AreaUnit,
+  type CurrencyCode,
+  type LengthUnit,
+  type NumberLocaleFormat,
+  type UserSettings,
+} from "@/config/units";
 import {
   Upload,
-  Image as ImageIcon,
-  Film,
   Trash2,
   Sliders,
   RotateCcw,
-  Eye,
-  EyeOff,
-  Layers,
   Spline,
   Sun,
   Moon,
@@ -32,6 +40,7 @@ import {
   Unlock,
   Copy,
   Check,
+  CheckCircle2,
   Plus,
   Grid3X3,
   FileText,
@@ -40,8 +49,8 @@ import {
   Search,
   Database,
   Crosshair,
-  HelpCircle,
   CloudSun,
+  ChevronDown,
 } from "lucide-react";
 import {
   getGeometryBounds,
@@ -72,6 +81,8 @@ import {
   REFERENCE_OBJECT_PRESETS,
 } from "@/lib/scale/homographyScale";
 import { logTimingEvent } from "@/lib/analytics/timingEvents";
+
+export type ControlsTabId = "quote" | "look" | "advanced";
 
 interface ControlsPanelProps {
   photo: MediaAsset | null;
@@ -108,7 +119,17 @@ interface ControlsPanelProps {
   isLensCalibMode?: boolean;
   onToggleLensCalibMode?: () => void;
   lensStatusNote?: string | null;
+  requestedActionNonce?: { action: "scale" | "share"; nonce: number } | null;
 }
+
+const CORNER_HUMAN_NAMES: Record<string, string> = {
+  TL: "Corner 1 (top-left)",
+  TR: "Corner 2 (top-right)",
+  BR: "Corner 3 (bottom-right)",
+  BL: "Corner 4 (bottom-left)",
+  ST: "Corner fold top",
+  SB: "Corner fold bottom",
+};
 
 export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   photo,
@@ -137,10 +158,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   isLensCalibMode = false,
   onToggleLensCalibMode,
   lensStatusNote = null,
+  requestedActionNonce = null,
 }) => {
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const contentFileInputRef = useRef<HTMLInputElement | null>(null);
   const catalogImportRef = useRef<HTMLInputElement | null>(null);
+  const widthInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [activeTab, setActiveTab] = useState<ControlsTabId>("quote");
+  const [userSettings, setUserSettings] = useState<UserSettings>(() => loadUserSettings());
+  const [showWhyAccuracy, setShowWhyAccuracy] = useState(false);
 
   const [catalog, setCatalog] = useState<Product[]>(() => loadCatalog());
   const [productSearch, setProductSearch] = useState<string>("");
@@ -174,11 +201,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   const [draftWidth, setDraftWidth] = useState<string>(String(physicalSpec.widthMm));
   const [draftHeight, setDraftHeight] = useState<string>(String(physicalSpec.heightMm));
 
-  React.useEffect(() => {
+  useEffect(() => {
     setDraftWidth(String(physicalSpec.widthMm));
   }, [physicalSpec.widthMm]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setDraftHeight(String(physicalSpec.heightMm));
   }, [physicalSpec.heightMm]);
 
@@ -198,9 +225,14 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     [selectedScreen]
   );
 
-  // Map custom polygon pixel coordinates into mm for BuildSheet cell-polygon intersection
   const customPolygonMm: Point2DMm[] | undefined = useMemo(() => {
-    if (currentShape !== "custom" || !bounds || customPoints.length < 3 || bounds.width <= 0 || bounds.height <= 0) {
+    if (
+      currentShape !== "custom" ||
+      !bounds ||
+      customPoints.length < 3 ||
+      bounds.width <= 0 ||
+      bounds.height <= 0
+    ) {
       return undefined;
     }
     return customPoints.map((pt) => ({
@@ -218,7 +250,6 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
 
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Compute full BuildSheet safely from pure hardware engine
   const buildResult = useMemo(() => {
     return computeBuildSafe({
       product: activeProduct,
@@ -229,6 +260,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       lightingEnv,
       contentAspect: selectedScreen?.content?.aspectRatio,
       statedViewingDistanceM: selectedScreen?.statedViewingDistanceM,
+      viewingMultiplierMin: userSettings.viewingMultiplierMin,
+      viewingMultiplierMax: userSettings.viewingMultiplierMax,
     });
   }, [
     activeProduct,
@@ -239,6 +272,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     lightingEnv,
     selectedScreen?.content?.aspectRatio,
     selectedScreen?.statedViewingDistanceM,
+    userSettings.viewingMultiplierMin,
+    userSettings.viewingMultiplierMax,
   ]);
 
   const buildSheet = useMemo(() => {
@@ -258,28 +293,38 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     return catalog.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
         p.environment.toLowerCase().includes(q) ||
-        String(p.pitchMm).includes(q)
+        String(p.pitchMm).includes(q) ||
+        String(p.nits).includes(q)
     );
   }, [catalog, productSearch]);
 
-  const handleBgFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUpdateUserSettings = (patch: Partial<UserSettings>) => {
+    const next = { ...userSettings, ...patch };
+    setUserSettings(next);
+    saveUserSettings(next);
+  };
+
+  const handleBgFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) onPhotoUpload(file);
+    if (file) {
+      await onPhotoUpload(file);
+    }
     e.target.value = "";
   };
 
-  const handleContentFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleContentFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file && selectedScreen) onLedContentUpload(selectedScreen.id, file);
+    if (file && selectedScreen) {
+      await onLedContentUpload(selectedScreen.id, file);
+    }
     e.target.value = "";
   };
 
-  const commitWidth = (valStr: string) => {
+  const commitWidth = () => {
     if (!selectedScreen) return;
-    const val = parseFloat(valStr);
-    if (!Number.isFinite(val) || val <= 0 || val > 100000) {
+    const val = parseFloat(draftWidth);
+    if (!Number.isFinite(val) || val <= 0 || val > 100_000) {
       setValidationError("Width must be between 1 and 100,000 mm.");
       setDraftWidth(String(physicalSpec.widthMm));
       return;
@@ -289,7 +334,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       if (isAspectRatioLocked && physicalSpec.widthMm > 0) {
         const newH = Math.max(
           100,
-          Math.round(val * (physicalSpec.heightMm / physicalSpec.widthMm))
+          Math.round(val / (physicalSpec.widthMm / physicalSpec.heightMm))
         );
         onUpdatePhysicalSpec?.(selectedScreen.id, { widthMm: val, heightMm: newH });
       } else {
@@ -301,10 +346,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     }
   };
 
-  const commitHeight = (valStr: string) => {
+  const commitHeight = () => {
     if (!selectedScreen) return;
-    const val = parseFloat(valStr);
-    if (!Number.isFinite(val) || val <= 0 || val > 100000) {
+    const val = parseFloat(draftHeight);
+    if (!Number.isFinite(val) || val <= 0 || val > 100_000) {
       setValidationError("Height must be between 1 and 100,000 mm.");
       setDraftHeight(String(physicalSpec.heightMm));
       return;
@@ -343,10 +388,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
         res.method === "homography"
           ? "Scale: quad homography, ±5%"
           : "Scale: 2D pixel ratio",
+      scaleSource: "quick",
     });
     setHomographyNote(
       res.method === "homography"
-        ? `Recovered true aspect ${res.aspectRatio}:1 from perspective corners.`
+        ? `Matched building aspect ${res.aspectRatio}:1 from corners.`
         : res.reason || "Used 2D pixel aspect fallback."
     );
     onChecklistAction?.("scale");
@@ -357,16 +403,15 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     if (!selectedScreen) return;
     const s = buildSheet;
     const lines = [
-      `LEDVIEW BUILD SHEET — ${selectedScreen.name}`,
+      `LEDVIEW QUOTE SHEET - ${selectedScreen.name}`,
       `Product: ${s.product.name} (${s.product.brand}, P${s.product.pitchMm.toFixed(2)}, ${s.product.nits.toLocaleString()} nits, ${s.product.ip})`,
-      `Requested: ${s.size.requestedWidthMm} × ${s.size.requestedHeightMm} mm`,
-      `Buildable: ${s.size.buildableWidthMm} × ${s.size.buildableHeightMm} mm (${s.size.cols} × ${s.size.rows} = ${s.size.cabinetCount} cabinets, ${s.size.areaM2.toFixed(2)} m²)`,
+      `Buildable: ${formatDimensionsPair(s.size.buildableWidthMm, s.size.buildableHeightMm, userSettings.lengthUnit, userSettings.numberFormat)} (${s.size.cols} × ${s.size.rows} = ${s.size.cabinetCount} cabinets, ${formatArea(s.size.areaM2, userSettings.areaUnit, userSettings.numberFormat)})`,
       `Resolution: ${s.pixels.resolutionW} × ${s.pixels.resolutionH} px (${s.pixels.megapixels} MP, ${s.pixels.nearestStandard.relation} ${s.pixels.nearestStandard.name})`,
-      `Power: Max ${s.power.maxKw.toFixed(2)} kW / Typical ${s.power.typicalKw.toFixed(2)} kW | ${s.power.circuits} circuits (${s.power.mainsVoltage}V/${s.power.circuitAmps}A) | ${s.power.heatBtuPerHourMax.toLocaleString()} BTU/h`,
-      `Weight: ${s.weight.netKg} kg net / ${s.weight.totalKg} kg w/ +${s.weight.structureAllowancePct}% structure (${s.weight.kgPerM2Total} kg/m²)`,
+      `Power: Max ${s.power.maxKw.toFixed(2)} kW / Typical ${s.power.typicalKw.toFixed(2)} kW | ${s.power.circuits} circuits (${s.power.mainsVoltage}V/${s.power.circuitAmps}A)`,
+      `Weight: ${s.weight.netKg} kg net / ${s.weight.totalKg} kg total`,
       `Data: ${s.data.portsNeeded} ports | ${s.data.controllersCount} × ${s.data.controller.name} | ${s.data.receivingCardsCount} receiving cards`,
-      `Viewing Distance (${s.viewingDistance.note}): ${s.viewingDistance.minMeters} m min · ${s.viewingDistance.comfortableMinMeters}–${s.viewingDistance.comfortableMaxMeters} m comfortable`,
-      s.product.isTypical ? `Note: Typical specs — confirm with supplier datasheet.` : "",
+      `Viewing Distance (${s.viewingDistance.note}): ${s.viewingDistance.minMeters} m min · ${s.viewingDistance.comfortableMinMeters}-${s.viewingDistance.comfortableMaxMeters} m comfortable`,
+      s.product.isTypical ? `Note: Typical specs - confirm with supplier datasheet.` : "",
     ].filter(Boolean);
 
     if (navigator?.clipboard?.writeText) {
@@ -415,444 +460,441 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     logTimingEvent("share_created");
   };
 
+  const shareTriggerRef = useRef(handleCreateShare);
+  shareTriggerRef.current = handleCreateShare;
+
+  useEffect(() => {
+    if (!requestedActionNonce) return;
+    setActiveTab("quote");
+    if (requestedActionNonce.action === "scale") {
+      setTimeout(() => widthInputRef.current?.focus(), 60);
+    } else if (requestedActionNonce.action === "share") {
+      shareTriggerRef.current();
+    }
+  }, [requestedActionNonce]);
+
+  const applyWarningFix = (code: string) => {
+    if (!selectedScreen) return;
+    if (code === "insufficient_nits" || code === "non_ip65_outdoor") {
+      const outdoor7k =
+        catalog.find((p) => p.environment === "outdoor" && p.nits >= 7000) ??
+        catalog.find((p) => p.id === "typical-outdoor-p6") ??
+        DEFAULT_CATALOG.find((p) => p.id === "typical-outdoor-p6");
+      if (outdoor7k) {
+        onUpdateScreen(selectedScreen.id, {
+          productId: outdoor7k.id,
+          pitchMm: outdoor7k.pitchMm,
+        });
+        onChecklistAction?.("product");
+      }
+      return;
+    }
+    if (code === "curve_radius_tight") {
+      const flex =
+        catalog.find((p) => p.id === "typical-flexible-p125") ??
+        DEFAULT_CATALOG.find((p) => p.id === "typical-flexible-p125");
+      if (flex) {
+        onUpdateScreen(selectedScreen.id, { productId: flex.id, pitchMm: flex.pitchMm });
+      }
+      return;
+    }
+    if (code === "pitch_too_coarse") {
+      const fine =
+        catalog.find((p) => p.id === "typical-indoor-p195") ??
+        DEFAULT_CATALOG.find((p) => p.id === "typical-indoor-p195");
+      if (fine) {
+        onUpdateScreen(selectedScreen.id, { productId: fine.id, pitchMm: fine.pitchMm });
+      }
+      return;
+    }
+    if ((code === "content_aspect_crop" || code === "content_aspect_letterbox") && selectedScreen.content) {
+      const targetH = Math.max(
+        activeProduct.cabinetMm.h,
+        Math.round(physicalSpec.widthMm / selectedScreen.content.aspectRatio)
+      );
+      onUpdatePhysicalSpec?.(selectedScreen.id, {
+        widthMm: physicalSpec.widthMm,
+        heightMm: targetH,
+      });
+    }
+  };
+
+  const accuracyStatus = useMemo(() => {
+    if (!reliability) {
+      return {
+        tone: "neutral" as const,
+        label: "Photo accuracy: Place a screen",
+        why: "Add a building photo and place a screen shape to check corner alignment and scale.",
+      };
+    }
+    if (reliability.scaleSource === "none") {
+      return {
+        tone: "warn" as const,
+        label: "Photo accuracy: Set real size",
+        why: "No real-world measurement is set yet. Enter a wall width or click Set real size so cabinet counts match fabrication.",
+      };
+    }
+    if (reliability.cameraConfidence === "high") {
+      return {
+        tone: "ok" as const,
+        label: "Photo accuracy: Good",
+        why:
+          reliability.worstCorner && reliability.worstCorner.errPx >= 1
+            ? `${CORNER_HUMAN_NAMES[reliability.worstCorner.key] ?? reliability.worstCorner.key} is within ${Math.round(reliability.worstCorner.errPx)} px (${reliability.scaleLabel} scale).`
+            : `Corners align cleanly with the building perspective (${reliability.scaleLabel} scale).`,
+      };
+    }
+    const worst = reliability.worstCorner;
+    return {
+      tone: "warn" as const,
+      label: "Photo accuracy: Check corners",
+      why: worst
+        ? `${CORNER_HUMAN_NAMES[worst.key] ?? worst.key} may be off by about ${Math.max(1, Math.round(worst.errPx))} px. Drag corners onto true building edges, or open Advanced to improve photo accuracy.`
+        : "Screen perspective looks skewed against the photo. Adjust the four corner handles or open Advanced to improve photo accuracy.",
+    };
+  }, [reliability]);
+
   return (
-    <aside className="w-80 shrink-0 border-l border-[var(--edge)] bg-[var(--panel)] flex flex-col h-full overflow-y-auto select-none font-sans text-[var(--text)]">
+    <aside
+      aria-label="Quote sheet and screen controls"
+      className="w-80 shrink-0 border-l border-[var(--edge)] bg-[var(--panel)] flex flex-col h-full overflow-y-auto select-none font-sans text-[13px] text-[var(--text)]"
+    >
+      {/* Keep file inputs mounted cleanly across tab switches */}
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
+        className="hidden"
+        onChange={handleBgFileChange}
+      />
+      <input
+        ref={contentFileInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
+        className="hidden"
+        onChange={handleContentFileChange}
+      />
+
       {/* Panel Header */}
-      <div className="px-3.5 py-2.5 border-b border-[var(--edge)] bg-[var(--panel)]/80 space-y-1.5">
-        <div className="flex items-center justify-between">
+      <div className="px-3.5 py-2.5 border-b border-[var(--edge)] bg-[var(--panel)] space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Sliders className="size-3.5 text-[var(--accent)]" />
-            <h2 className="text-[12px] font-extrabold uppercase tracking-wider font-sans text-[var(--text)]">
-              Build Sheet
+            <Sliders className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+            <h2 className="text-[14px] font-semibold text-[var(--text)]">
+              Quote sheet
             </h2>
+            <InfoTooltip
+              label="Quote sheet"
+              text="Live cabinet dimensions, resolution, power circuits and weight computed for this screen."
+            />
           </div>
-          {selectedScreen?.scaleBadge && (
-            <span
-              className="text-[12px] font-sans bg-[var(--raised)] text-[var(--accent)] px-1.5 py-0.5 rounded border border-[var(--accent)]/30 truncate max-w-[155px]"
-              title="How real-world dimensions were calibrated"
-            >
-              {selectedScreen.scaleBadge}
-            </span>
+
+          {selectedScreen && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !(selectedScreen.showCabinetGrid ?? true);
+                  onUpdateScreen(selectedScreen.id, { showCabinetGrid: next });
+                  if (next) {
+                    onChecklistAction?.("grid");
+                    logTimingEvent("cabinet_grid_toggled");
+                  }
+                }}
+                className={`min-h-[40px] px-2.5 rounded-[6px] border text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  selectedScreen.showCabinetGrid ?? true
+                    ? "bg-[var(--raised)] border-[var(--accent)] text-[var(--accent)] font-semibold"
+                    : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)]"
+                }`}
+                title="Toggle real cols × rows cabinet seam overlay on the screen"
+              >
+                <Grid3X3 className="size-3.5" strokeWidth={1.5} />
+                <span className="spec-num">{buildSheet.size.cols}×{buildSheet.size.rows}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onResetPerspective(selectedScreen.id)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)]"
+                title="Reset screen corners back to a straight rectangle"
+                aria-label="Reset corners"
+              >
+                <RotateCcw className="size-4" strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemoveLedScreen(selectedScreen.id)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--bad)]"
+                title="Remove selected screen"
+                aria-label="Remove selected screen"
+              >
+                <Trash2 className="size-4" strokeWidth={1.5} />
+              </button>
+            </div>
           )}
         </div>
-        {reliability && (
-          <div className="rounded border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5 text-[12px] font-sans space-y-1">
-            <div className="flex items-center justify-between text-[var(--text-2)]">
-              <span>Scale: <strong className="text-[var(--text)]">{reliability.scaleLabel}</strong></span>
-              <span className="truncate max-w-[165px]" title={reliability.lensLabel}>
-                Lens: <strong className="text-[var(--text)]">{reliability.lensLabel}</strong>
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[var(--text-2)]">
-              <span>
-                Camera:{" "}
-                <strong
-                  className={
-                    reliability.cameraConfidence === "high"
-                      ? "text-[var(--ok)]"
-                      : reliability.cameraConfidence === "medium"
-                      ? "text-[var(--accent)]"
-                      : "text-[var(--bad)]"
-                  }
-                >
-                  {reliability.cameraConfidence.toUpperCase()}
-                </strong>
-              </span>
-              <span title="Independent reprojection RMS error">
-                RMS <strong className="text-[var(--text)]">{reliability.formattedError}</strong>
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[var(--text-2)]">
-              <span>
-                Aspect: rec <strong className="text-[var(--text)]">{reliability.recoveredAspect.toFixed(2)}</strong> · build{" "}
-                <strong className="text-[var(--accent)]">{buildSheet.size.aspectDecimal}:1</strong>
-              </span>
-              {selectedScreen && reliability.snappedLayout && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdatePhysicalSpec?.(selectedScreen.id, {
-                      widthMm: reliability.snappedLayout!.buildableWidthMm,
-                      heightMm: reliability.snappedLayout!.buildableHeightMm,
-                    })
-                  }
-                  className="text-[var(--accent)] hover:underline font-bold"
-                  title="Snap cabinet grid to recovered quad aspect"
-                >
-                  Match grid
-                </button>
+
+        {/* Single Traffic-Light Photo Accuracy Chip + Plain "Why?" Link */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div
+              data-testid="photo-accuracy-chip"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border text-[13px] font-medium ${
+                accuracyStatus.tone === "ok"
+                  ? "bg-[var(--raised)] border-[var(--ok)] text-[var(--ok)]"
+                  : accuracyStatus.tone === "warn"
+                  ? "bg-[var(--raised)] border-[var(--warn)] text-[var(--warn)]"
+                  : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)]"
+              }`}
+            >
+              {accuracyStatus.tone === "ok" ? (
+                <CheckCircle2 className="size-4 shrink-0" strokeWidth={1.5} />
+              ) : (
+                <AlertTriangle className="size-4 shrink-0" strokeWidth={1.5} />
               )}
+              <span>{accuracyStatus.label}</span>
             </div>
-            {(reliability.worstCorner || reliability.spineResidualPx !== undefined) && (
-              <div className="flex items-center justify-between text-[var(--text-2)]">
-                {reliability.worstCorner && (
-                  <span>
-                    Worst: <strong className="text-[var(--text)]">{reliability.worstCorner.key}</strong> ({reliability.worstCorner.errPx.toFixed(2)} px)
-                  </span>
-                )}
-                {reliability.spineResidualPx !== undefined && (
-                  <span>
-                    Spine {reliability.spineResidualPx.toFixed(2)} px · {reliability.cornerAngleDeg?.toFixed(0)}°
-                  </span>
-                )}
-              </div>
-            )}
-            {reliability.lensSource !== "exif" && onToggleLensCalibMode && (
-              <div className="flex items-center justify-between pt-0.5">
-                <button
-                  type="button"
-                  onClick={onToggleLensCalibMode}
-                  className={`px-1.5 py-0.5 rounded border text-[12px] transition-colors ${
-                    isLensCalibMode
-                      ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] font-bold"
-                      : "bg-[var(--panel)] border-[var(--edge)] text-[var(--accent)] hover:border-[var(--accent)]"
-                  }`}
-                >
-                  {isLensCalibMode ? "Drawing Vanishing Lines..." : "Calibrate Lens (Vanishing Lines)"}
-                </button>
-                {lensStatusNote && (
-                  <span className="text-[var(--accent)] text-[12px] truncate max-w-[120px]" title={lensStatusNote}>
-                    {lensStatusNote}
-                  </span>
-                )}
-              </div>
-            )}
-            {reliability.showIndicativeBanner && (
-              <div className="text-[var(--accent)] font-bold pt-0.5">
-                Indicative: size not verified
-              </div>
-            )}
+
+            <button
+              type="button"
+              onClick={() => setShowWhyAccuracy((v) => !v)}
+              data-testid="accuracy-why-btn"
+              className="min-h-[40px] px-2 rounded-[6px] text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              {showWhyAccuracy ? "Hide" : "Why?"}
+            </button>
           </div>
-        )}
+
+          {showWhyAccuracy && (
+            <div
+              data-testid="accuracy-why-text"
+              className="p-2.5 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] text-[13px] text-[var(--text-2)] leading-snug"
+            >
+              {accuracyStatus.why}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="p-2.5 space-y-2.5 flex-1">
-        {/* 1. Backdrop Media Strip */}
-        <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span
-              className="text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)] flex items-center gap-1"
-              title="Site photo or looping video used as the installation backdrop"
+      {/* Dismissible 5-line inline first-run tour (never covers canvas) */}
+      <FirstRunTour />
+
+      {/* 3-Tab Switcher: Quote | Look | Advanced */}
+      <div
+        role="tablist"
+        aria-label="Quote sheet sections"
+        className="grid grid-cols-3 border-b border-[var(--edge)] bg-[var(--bg)] p-1.5 gap-1.5 shrink-0"
+      >
+        {(
+          [
+            { id: "quote", label: "Quote" },
+            { id: "look", label: "Look" },
+            { id: "advanced", label: "Advanced" },
+          ] as const
+        ).map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              data-testid={`tab-${tab.id}`}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[40px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                selected
+                  ? "bg-[var(--raised)] border border-[var(--accent)] text-[var(--text)]"
+                  : "border border-transparent text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--panel)]"
+              }`}
             >
-              {photo?.type === "video" ? (
-                <Film className="size-3 text-[var(--accent)]" />
-              ) : (
-                <ImageIcon className="size-3 text-[var(--accent)]" />
-              )}
-              <span>Site Backdrop</span>
-            </span>
-            {photo && (
-              <button
-                type="button"
-                onClick={onRemovePhoto}
-                className="text-[var(--text-2)] hover:text-[var(--bad)] p-0.5"
-                title="Remove backdrop"
-              >
-                <Trash2 className="size-3" />
-              </button>
-            )}
-          </div>
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-          <input
-            ref={bgFileInputRef}
-            type="file"
-            accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
-            className="hidden"
-            onChange={handleBgFileChange}
-          />
-
-          {photo ? (
-            <div className="flex items-center justify-between bg-[var(--bg)] p-1.5 rounded border border-[var(--raised)] text-[12px] font-sans">
-              <span className="truncate max-w-[140px] text-[var(--text)]">{photo.name}</span>
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => bgFileInputRef.current?.click()}
-                className="text-[12px] uppercase px-1.5 py-0.5 rounded bg-[var(--raised)] hover:bg-[var(--raised)] text-[var(--accent)] border border-[var(--accent)]/30"
-              >
-                Replace
-              </button>
-            </div>
-          ) : (
+      {/* TAB BODY */}
+      <div className="p-3.5 space-y-4 flex-1">
+        {!photo ? (
+          <div className="p-4 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] space-y-3 text-[13px]">
+            <p className="font-semibold text-[var(--text)]">Next step: Add a building photo</p>
+            <p className="text-[var(--text-2)] leading-snug">
+              Choose a sample site photo on the center workspace or upload your customer&apos;s photo to begin sizing and quoting.
+            </p>
             <button
               type="button"
               disabled={isUploading}
               onClick={() => bgFileInputRef.current?.click()}
-              className="w-full py-1.5 px-2 rounded border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--accent)] text-[12px] font-sans flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full min-h-[42px] px-3 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Upload className="size-3 text-[var(--accent)]" />
-              <span>{isUploading ? "Uploading..." : "Upload Site Photo / Video"}</span>
+              <Upload className="size-4" strokeWidth={1.5} />
+              <span>Upload photo</span>
             </button>
-          )}
-        </div>
-
-        {/* 2. Active Screen Build Sheet */}
-        {screens.length > 0 && selectedScreen && bounds ? (
-          <div className="space-y-2.5">
-            {/* Screen Identity + Cabinet Grid Toggle */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-bold text-[var(--text)] truncate">
-                  {selectedScreen.name}
-                </span>
-                <div className="flex items-center gap-1">
+          </div>
+        ) : screens.length === 0 || !selectedScreen || !bounds ? (
+          <div className="p-4 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] space-y-3 text-[13px]">
+            <p className="font-semibold text-[var(--text)]">Next step: Place an LED screen</p>
+            <p className="text-[var(--text-2)] leading-snug">
+              Pick a shape from the Screen shape rail on the left, or click below to place a flat wall on this photo.
+            </p>
+            <button
+              type="button"
+              onClick={onAddLedScreen}
+              className="w-full min-h-[42px] px-3 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="size-4" strokeWidth={1.5} />
+              <span>Place screen</span>
+            </button>
+          </div>
+        ) : activeTab === "quote" ? (
+          <div className="space-y-4">
+            {/* QUOTE ORDER 1: SIZE (Large Input + Set real size) */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Ruler className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">Size</h3>
+                  <InfoTooltip
+                    label="Size"
+                    text="Enter width or height in millimetres, or draw a reference line over a door or object in the photo."
+                  />
+                </div>
+                {onStartReferenceScale && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = !(selectedScreen.showCabinetGrid ?? true);
-                      onUpdateScreen(selectedScreen.id, { showCabinetGrid: next });
-                      if (next) {
-                        onChecklistAction?.("grid");
-                        logTimingEvent("cabinet_grid_toggled");
-                      }
-                    }}
-                    className={`px-1.5 py-0.5 rounded border text-[12px] font-sans flex items-center gap-1 transition-colors ${
-                      selectedScreen.showCabinetGrid ?? true
-                        ? "bg-[var(--accent)]/15 border-[var(--accent)]/70 text-[var(--accent)] font-bold"
-                        : "bg-[var(--raised)] border-[var(--edge)] text-[var(--text-2)]"
+                    data-testid="set-real-size-btn"
+                    onClick={() => onStartReferenceScale(refPresetMm, refPresetLabel)}
+                    className={`min-h-[40px] px-2.5 rounded-[6px] border text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                      isReferenceScaleMode
+                        ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-ink)] font-semibold"
+                        : "bg-[var(--raised)] border-[var(--accent)] text-[var(--accent)] hover:opacity-90"
                     }`}
-                    title="Toggle real cols × rows cabinet seam overlay through the perspective mesh"
                   >
-                    <Grid3X3 className="size-2.5" />
-                    <span>{buildSheet.size.cols}×{buildSheet.size.rows}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onResetPerspective(selectedScreen.id)}
-                    className="p-1 rounded bg-[var(--raised)] hover:bg-[var(--raised)] border border-[var(--edge)] text-[var(--accent)]"
-                    title="Reset warp to rectangle"
-                  >
-                    <RotateCcw className="size-2.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateScreen(selectedScreen.id, { visible: !selectedScreen.visible })
-                    }
-                    className="p-1 rounded text-[var(--text-2)] hover:text-[var(--text)]"
-                    title={selectedScreen.visible ? "Hide" : "Show"}
-                  >
-                    {selectedScreen.visible ? (
-                      <Eye className="size-3" />
-                    ) : (
-                      <EyeOff className="size-3 text-[var(--accent)]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveLedScreen(selectedScreen.id)}
-                    className="p-1 rounded text-[var(--text-2)] hover:text-[var(--bad)]"
-                    title="Delete screen"
-                  >
-                    <Trash2 className="size-3" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Product Picker (Searchable + Typical Disclaimer + Catalog Manager) */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5 relative">
-              <div className="flex items-center justify-between">
-                <span
-                  className="text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)] flex items-center gap-1"
-                  title="Select real LED cabinet hardware to compute exact buildable size, resolution, power & weight"
-                >
-                  <Database className="size-3 text-[var(--accent)]" />
-                  <span>LED Product</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowCatalogModal(true)}
-                  className="text-[12px] font-sans text-[var(--accent)] hover:underline"
-                >
-                  Edit Catalog
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowProductList(!showProductList)}
-                className="w-full text-left bg-[var(--bg)] hover:bg-[var(--panel)] border border-[var(--edge)] rounded p-1.5 transition-colors"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[12px] font-semibold text-[var(--text)] truncate">
-                    {activeProduct.name}
-                  </span>
-                  <span className="text-[12px] font-sans uppercase px-1 py-0.2 rounded bg-[var(--raised)] text-[var(--accent)] shrink-0">
-                    {activeProduct.environment}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-[12px] font-sans text-[var(--text-2)] mt-0.5">
-                  <span>
-                    P{activeProduct.pitchMm.toFixed(2)} · {activeProduct.nits.toLocaleString()} nits · {activeProduct.cabinetMm.w}×{activeProduct.cabinetMm.h}mm
-                  </span>
-                </div>
-              </button>
-
-              {activeProduct.isTypical && (
-                <div className="text-[12px] font-sans text-[var(--accent)]/90 leading-tight">
-                  Typical spec — confirm with supplier datasheet
-                </div>
-              )}
-
-              {showProductList && (
-                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--bg)] p-1.5 space-y-1.5">
-                  <div className="relative">
-                    <Search className="size-3 text-[var(--text-2)] absolute left-2 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      placeholder="Search pitch, nits, indoor..."
-                      className="w-full pl-6 pr-2 py-1 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                    />
-                  </div>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {filteredProducts.map((prod) => (
-                      <button
-                        key={prod.id}
-                        type="button"
-                        onClick={() => {
-                          onUpdateScreen(selectedScreen.id, {
-                            productId: prod.id,
-                            pitchMm: prod.pitchMm,
-                          });
-                          setShowProductList(false);
-                          onChecklistAction?.("product");
-                          logTimingEvent("product_chosen");
-                        }}
-                        className={`w-full text-left p-1.5 rounded text-[12px] border transition-colors ${
-                          prod.id === activeProduct.id
-                            ? "bg-[var(--accent)]/15 border-[var(--accent)] text-white"
-                            : "bg-[var(--panel)] border-[var(--raised)] text-[var(--text-2)] hover:text-white"
-                        }`}
-                      >
-                        <div className="flex justify-between font-semibold">
-                          <span className="truncate">{prod.name}</span>
-                          <span className="font-sans text-[var(--accent)]">
-                            {prod.nits} nits
-                          </span>
-                        </div>
-                        <div className="text-[12px] font-sans text-[var(--text-2)]">
-                          {prod.cabinetMm.w}×{prod.cabinetMm.h}mm · {prod.cabinetPx.w}×{prod.cabinetPx.h}px · {prod.environment}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 4. Size & Set Scale (Quick + Reference + Homography) */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-2">
-              <div className="flex items-center justify-between text-[12px] font-sans uppercase tracking-wider text-[var(--text-2)]">
-                <span
-                  className="flex items-center gap-1"
-                  title="Target size in mm. Snaps to whole hardware cabinets automatically."
-                >
-                  <Ruler className="size-3 text-[var(--accent)]" />
-                  <span>Size & Set Scale (mm)</span>
-                </span>
-                {currentShape === "flat" && photo && (
-                  <button
-                    type="button"
-                    onClick={handleAutoHomographyAspect}
-                    className="text-[12px] text-[var(--accent)] hover:underline"
-                    title="Recover true aspect ratio from the 4 perspective corners"
-                  >
-                    Auto-Ratio
+                    <Crosshair className="size-3.5" strokeWidth={1.5} />
+                    <span>{isReferenceScaleMode ? "Drawing line..." : "Set real size"}</span>
                   </button>
                 )}
               </div>
 
-              {homographyNote && (
-                <div className="text-[12px] font-sans text-[var(--accent)] bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded px-1.5 py-1">
-                  {homographyNote}
+              <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
+                <div>
+                  <label
+                    htmlFor="quote-width-mm"
+                    className="flex items-center gap-1 text-[13px] text-[var(--text-2)] mb-1"
+                  >
+                    <span>Width (mm)</span>
+                    <InfoTooltip
+                      label="Width in millimetres"
+                      text="Requested screen width before snapping to whole cabinet modules."
+                    />
+                  </label>
+                  <input
+                    id="quote-width-mm"
+                    ref={widthInputRef}
+                    type="number"
+                    min={100}
+                    max={100000}
+                    step={50}
+                    value={draftWidth}
+                    onChange={(e) => setDraftWidth(e.target.value)}
+                    onBlur={commitWidth}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitWidth();
+                    }}
+                    className="w-full min-h-[44px] px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[16px] font-semibold spec-num text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAspectRatioLocked(!isAspectRatioLocked)}
+                  className="min-h-[44px] min-w-[42px] rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+                  title={isAspectRatioLocked ? "Aspect ratio locked" : "Aspect ratio unlocked"}
+                  aria-label="Lock or unlock width-to-height ratio"
+                >
+                  {isAspectRatioLocked ? (
+                    <Lock className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  ) : (
+                    <Unlock className="size-4" strokeWidth={1.5} />
+                  )}
+                </button>
+
+                <div>
+                  <label
+                    htmlFor="quote-height-mm"
+                    className="flex items-center gap-1 text-[13px] text-[var(--text-2)] mb-1"
+                  >
+                    <span>Height (mm)</span>
+                    <InfoTooltip
+                      label="Height in millimetres"
+                      text="Requested screen height before snapping to whole cabinet rows."
+                    />
+                  </label>
+                  <input
+                    id="quote-height-mm"
+                    type="number"
+                    min={100}
+                    max={100000}
+                    step={50}
+                    value={draftHeight}
+                    onChange={(e) => setDraftHeight(e.target.value)}
+                    onBlur={commitHeight}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitHeight();
+                    }}
+                    className="w-full min-h-[44px] px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[16px] font-semibold spec-num text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              </div>
+
+              {/* Calibrate from known photo reference preset */}
+              {onStartReferenceScale && (
+                <div className="flex items-center gap-2 pt-1 border-t border-[var(--edge)]">
+                  <select
+                    aria-label="Reference object preset"
+                    value={refPresetLabel}
+                    onChange={(e) => {
+                      const found = REFERENCE_OBJECT_PRESETS.find((p) => p.id === e.target.value);
+                      if (found) {
+                        setRefPresetLabel(found.id);
+                        setRefPresetMm(found.mm);
+                      }
+                    }}
+                    className="flex-1 min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--text)]"
+                  >
+                    {REFERENCE_OBJECT_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Ref: {p.label} ({p.mm} mm)
+                      </option>
+                    ))}
+                  </select>
+
+                  {currentShape === "flat" && (
+                    <button
+                      type="button"
+                      onClick={handleAutoHomographyAspect}
+                      title="Estimate screen height ratio from how the four corners sit in perspective"
+                      className="min-h-[40px] px-2.5 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[13px] text-[var(--text)] hover:border-[var(--accent)] cursor-pointer shrink-0"
+                    >
+                      Match corners
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Target Width / Lock / Height */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-1.5 text-[12px] font-sans">
-                <div>
-                  <label htmlFor="target-width-mm" className="text-[12px] text-[var(--text-2)] uppercase block mb-0.5">
-                    Target W (mm)
-                  </label>
-                  <input
-                    id="target-width-mm"
-                    type="text"
-                    inputMode="numeric"
-                    value={draftWidth}
-                    onChange={(e) => setDraftWidth(e.target.value)}
-                    onBlur={() => commitWidth(draftWidth)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitWidth(draftWidth);
-                    }}
-                    className="w-full px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[var(--text)] text-[12px] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-
-                <div className="pb-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsAspectRatioLocked(!isAspectRatioLocked)}
-                    className={`p-1 rounded border transition-colors ${
-                      isAspectRatioLocked
-                        ? "bg-[var(--accent)]/15 border-[var(--accent)]/70 text-[var(--accent)]"
-                        : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)]"
-                    }`}
-                    title={isAspectRatioLocked ? "Aspect Locked" : "Aspect Unlocked"}
-                    aria-label={isAspectRatioLocked ? "Unlock aspect ratio" : "Lock aspect ratio"}
-                  >
-                    {isAspectRatioLocked ? <Lock className="size-2.5" /> : <Unlock className="size-2.5" />}
-                  </button>
-                </div>
-
-                <div>
-                  <label htmlFor="target-height-mm" className="text-[12px] text-[var(--text-2)] uppercase block mb-0.5">
-                    Target H (mm)
-                  </label>
-                  <input
-                    id="target-height-mm"
-                    type="text"
-                    inputMode="numeric"
-                    value={draftHeight}
-                    onChange={(e) => setDraftHeight(e.target.value)}
-                    onBlur={() => commitHeight(draftHeight)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitHeight(draftHeight);
-                    }}
-                    className="w-full px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[var(--text)] text-[12px] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              </div>
-
-              {/* Requested vs Buildable live callout */}
-              <div className="text-[12px] font-sans bg-[var(--bg)] border border-[var(--raised)] rounded px-2 py-1 text-[var(--text-2)]">
-                Drew{" "}
-                <span className="text-[var(--text)]">
-                  {buildSheet.size.requestedWidthMm.toLocaleString()} ×{" "}
-                  {buildSheet.size.requestedHeightMm.toLocaleString()} mm
-                </span>{" "}
-                → buildable{" "}
-                <span className="text-[var(--accent)] font-bold">
-                  {buildSheet.size.buildableWidthMm.toLocaleString()} ×{" "}
-                  {buildSheet.size.buildableHeightMm.toLocaleString()} mm
-                </span>
-              </div>
+              {homographyNote && (
+                <p className="text-[13px] text-[var(--text-2)]">{homographyNote}</p>
+              )}
 
               {(validationError || !buildResult.ok) && (
-                <div className="text-[12px] font-sans bg-[var(--raised)] border border-[var(--bad)] text-[var(--bad)] rounded px-2 py-1">
+                <div className="text-[13px] bg-[var(--panel)] border border-[var(--bad)] text-[var(--bad)] rounded-[6px] p-2">
                   {validationError || (!buildResult.ok ? buildResult.error.message : "")}
                 </div>
               )}
 
               {buildSheet.nearest169Option && (
-                <div className="text-[12px] font-sans bg-[var(--bg)] border border-[var(--accent)]/30 rounded px-2 py-1 flex items-center justify-between gap-1">
+                <div className="text-[13px] bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] p-2 flex items-center justify-between gap-2">
                   <span className="text-[var(--text-2)]">
-                    Nearest 16:9 ({buildSheet.nearest169Option.cols}×{buildSheet.nearest169Option.rows}):{" "}
-                    <strong className="text-[var(--accent)]">
-                      {buildSheet.nearest169Option.resolutionW}×{buildSheet.nearest169Option.resolutionH}px
-                    </strong>
+                    Nearest 16:9: {buildSheet.nearest169Option.resolutionW}×{buildSheet.nearest169Option.resolutionH} px
                   </span>
                   <button
                     type="button"
@@ -863,61 +905,22 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         heightMm: buildSheet.nearest169Option!.buildableHeightMm,
                       });
                     }}
-                    className="text-[var(--accent)] underline shrink-0"
+                    className="min-h-[40px] px-2 text-[var(--accent)] underline shrink-0"
                   >
                     Use 16:9
                   </button>
                 </div>
               )}
+            </section>
 
-              {/* Reference Line Scale from Photo */}
-              {photo && onStartReferenceScale && (
-                <div className="pt-1 border-t border-[var(--edge)] space-y-1">
-                  <div className="flex items-center justify-between text-[12px] font-sans text-[var(--text-2)]">
-                    <span>Calibrate from photo object:</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <select
-                      aria-label="Calibration reference object"
-                      value={refPresetLabel}
-                      onChange={(e) => {
-                        const found = REFERENCE_OBJECT_PRESETS.find((p) => p.id === e.target.value);
-                        if (found) {
-                          setRefPresetLabel(found.id);
-                          setRefPresetMm(found.mm);
-                        }
-                      }}
-                      className="flex-1 px-1.5 py-1 rounded bg-[var(--bg)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)]"
-                    >
-                      {REFERENCE_OBJECT_PRESETS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label} ({p.mm}mm)
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => onStartReferenceScale(refPresetMm, refPresetLabel)}
-                      className={`px-2 py-1 rounded text-[12px] font-sans font-bold flex items-center gap-1 border transition-colors ${
-                        isReferenceScaleMode
-                          ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
-                          : "bg-[var(--raised)] text-[var(--accent)] border-[var(--accent)]/40 hover:bg-[var(--accent)]/15"
-                      }`}
-                      title="Draw a line over a known object in the photo to calibrate real-world scale"
-                    >
-                      <Crosshair className="size-3" />
-                      <span>{isReferenceScaleMode ? "Drawing..." : "Draw Line"}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Contextual Shape Modifiers: Real 3D Arc Geometry (Part 3) */}
+            {/* Curved / Column / Custom Controls when relevant shape is active */}
             {currentShape === "curved" && selectedScreen.geometry.type === "curved" && (() => {
               const geom = selectedScreen.geometry;
               const direction: ArcDirection =
-                geom.arcDirection ?? (geom.curveMode === "outside" || (geom.curveIntensity ?? -35) > 0 ? "convex" : "concave");
+                geom.arcDirection ??
+                (geom.curveMode === "outside" || (geom.curveIntensity ?? -35) > 0
+                  ? "convex"
+                  : "concave");
               const radiusMm = geom.radiusMm ?? 6000;
               const arc = computeArcSpec({
                 arcLengthMm: buildSheet.size.buildableWidthMm,
@@ -928,29 +931,29 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 direction,
               });
               const maxLock = activeProduct.maxLockAngleDeg ?? 7.5;
-              const minSafeRM = Math.max(
-                1.5,
-                Math.ceil((arc.arcLengthMm / Math.PI) / 100) / 10
-              );
+              const minSafeRM = Math.max(1.5, Math.ceil((arc.arcLengthMm / Math.PI) / 100) / 10);
               const radiusTooTight =
                 activeProduct.minCurveRadiusM !== undefined &&
                 arc.radiusMm / 1000 < activeProduct.minCurveRadiusM;
               const angleExceeded = arc.anglePerCabinetDeg > maxLock;
 
               return (
-                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-2">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-bold text-[var(--accent)] flex items-center gap-1 font-sans uppercase">
-                      <Spline className="size-3" />
-                      Arc Geometry
+                <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                      <Spline className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                      <span>Wall curve</span>
+                      <InfoTooltip
+                        label="Wall curve"
+                        text="How much the wall curves inward toward or outward from viewers."
+                      />
                     </span>
-                    <span className="font-sans text-[var(--accent)] font-bold">
+                    <span className="font-mono spec-num text-[var(--accent)] font-semibold">
                       R = {(arc.radiusMm / 1000).toFixed(1)} m · {arc.centralAngleDeg.toFixed(1)}°
                     </span>
                   </div>
 
-                  {/* Direction + Radius (m) */}
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {(["concave", "convex"] as const).map((dir) => (
                       <button
                         key={dir}
@@ -969,67 +972,35 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                               ...geom,
                               arcDirection: dir,
                               curveMode: dir === "concave" ? "inside" : "outside",
-                              curveIntensity: dir === "concave" ? -Math.abs(geom.curveIntensity || 35) : Math.abs(geom.curveIntensity || 35),
+                              curveIntensity:
+                                dir === "concave"
+                                  ? -Math.abs(geom.curveIntensity || 35)
+                                  : Math.abs(geom.curveIntensity || 35),
                               radiusMm: nextArc.radiusMm,
                               centralAngleDeg: nextArc.centralAngleDeg,
                             },
                           });
                         }}
-                        className={`py-1 rounded text-[12px] font-sans border capitalize ${
+                        className={`min-h-[40px] rounded-[6px] text-[13px] border capitalize cursor-pointer ${
                           direction === dir
-                            ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
+                            ? "bg-[var(--raised)] border-[var(--accent)] text-[var(--accent)] font-bold"
                             : "bg-[var(--panel)] border-[var(--edge)] text-[var(--text-2)]"
                         }`}
                       >
                         {dir}
                       </button>
                     ))}
-                    <div className="flex items-center bg-[var(--bg)] border border-[var(--edge)] rounded px-1">
-                      <input
-                        type="number"
-                        step={0.1}
-                        min={minSafeRM}
-                        max={50}
-                        value={Number((arc.radiusMm / 1000).toFixed(1))}
-                        onChange={(e) => {
-                          const rM = parseFloat(e.target.value);
-                          if (!Number.isFinite(rM) || rM <= 0.3) return;
-                          const newRMm = rM * 1000;
-                          const nextArc = computeArcSpec({
-                            arcLengthMm: buildSheet.size.buildableWidthMm,
-                            rows: buildSheet.size.rows,
-                            cabW: activeProduct.cabinetMm.w,
-                            cabH: activeProduct.cabinetMm.h,
-                            radiusMm: newRMm,
-                            direction,
-                          });
-                          onUpdateScreen(selectedScreen.id, {
-                            geometry: {
-                              ...geom,
-                              radiusMm: nextArc.radiusMm,
-                              centralAngleDeg: nextArc.centralAngleDeg,
-                              arcDirection: direction,
-                            },
-                          });
-                        }}
-                        className="w-full bg-transparent text-[12px] font-sans text-[var(--text)] focus:outline-none text-right"
-                        title="Arc radius in metres"
-                      />
-                      <span className="text-[12px] font-sans text-[var(--text-2)] ml-0.5">m</span>
-                    </div>
-                  </div>
-
-                  {/* Smooth Radius Slider & Quick Presets */}
-                  <div className="space-y-1">
                     <input
-                      type="range"
-                      aria-label="Arc radius in metres"
-                      min={minSafeRM}
-                      max={30}
+                      type="number"
+                      aria-label="Arc radius number in metres"
                       step={0.1}
-                      value={Math.min(30, Math.max(minSafeRM, Number((arc.radiusMm / 1000).toFixed(1))))}
+                      min={minSafeRM}
+                      max={50}
+                      value={Number((arc.radiusMm / 1000).toFixed(1))}
                       onChange={(e) => {
-                        const newRMm = parseFloat(e.target.value) * 1000;
+                        const rM = parseFloat(e.target.value);
+                        if (!Number.isFinite(rM) || rM <= 0.3) return;
+                        const newRMm = rM * 1000;
                         const nextArc = computeArcSpec({
                           arcLengthMm: buildSheet.size.buildableWidthMm,
                           rows: buildSheet.size.rows,
@@ -1038,82 +1009,129 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           radiusMm: newRMm,
                           direction,
                         });
+                        const maxSagPx = 110;
+                        const sagFrac = Math.min(1, nextArc.sagittaMm / Math.max(1, buildSheet.size.buildableWidthMm * 0.35));
+                        const intensity =
+                          Math.round(Math.max(8, Math.min(maxSagPx, sagFrac * maxSagPx))) *
+                          (direction === "concave" ? -1 : 1);
                         onUpdateScreen(selectedScreen.id, {
                           geometry: {
                             ...geom,
                             radiusMm: nextArc.radiusMm,
                             centralAngleDeg: nextArc.centralAngleDeg,
-                            arcDirection: direction,
+                            curveIntensity: intensity,
                           },
                         });
                       }}
-                      className="w-full accent-[var(--accent)] cursor-pointer h-1.5 bg-[var(--bg)] rounded-[6px]"
+                      className="min-h-[40px] bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] text-[13px] px-2 text-right font-mono spec-num"
                     />
-                    <div className="flex items-center gap-1">
-                      {[3, 6, 10, 15].map((presetM) => (
-                        <button
-                          key={presetM}
-                          type="button"
-                          onClick={() => {
-                            const newRMm = presetM * 1000;
-                            const nextArc = computeArcSpec({
-                              arcLengthMm: buildSheet.size.buildableWidthMm,
-                              rows: buildSheet.size.rows,
-                              cabW: activeProduct.cabinetMm.w,
-                              cabH: activeProduct.cabinetMm.h,
-                              radiusMm: newRMm,
-                              direction,
-                            });
-                            onUpdateScreen(selectedScreen.id, {
-                              geometry: {
-                                ...geom,
-                                radiusMm: nextArc.radiusMm,
-                                centralAngleDeg: nextArc.centralAngleDeg,
-                                arcDirection: direction,
-                              },
-                            });
-                          }}
-                          className={`flex-1 py-0.5 rounded text-[12px] font-sans border ${
-                            Math.abs(arc.radiusMm / 1000 - presetM) < 0.25
-                              ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)]"
-                              : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)] hover:text-white"
-                          }`}
-                        >
-                          {presetM}m
-                        </button>
-                      ))}
-                    </div>
                   </div>
 
-                  {/* Derived Arc Readout */}
-                  <div className="grid grid-cols-3 gap-1 text-[12px] font-sans bg-[var(--bg)] p-1.5 rounded border border-[var(--raised)]">
+                  <input
+                    type="range"
+                    aria-label="Arc radius in metres"
+                    min={minSafeRM}
+                    max={25}
+                    step={0.1}
+                    value={Math.min(25, Math.max(minSafeRM, Number((arc.radiusMm / 1000).toFixed(1))))}
+                    onChange={(e) => {
+                      const rM = parseFloat(e.target.value);
+                      const nextArc = computeArcSpec({
+                        arcLengthMm: buildSheet.size.buildableWidthMm,
+                        rows: buildSheet.size.rows,
+                        cabW: activeProduct.cabinetMm.w,
+                        cabH: activeProduct.cabinetMm.h,
+                        radiusMm: rM * 1000,
+                        direction,
+                      });
+                      const maxSagPx = 110;
+                      const sagFrac = Math.min(1, nextArc.sagittaMm / Math.max(1, buildSheet.size.buildableWidthMm * 0.35));
+                      const intensity =
+                        Math.round(Math.max(8, Math.min(maxSagPx, sagFrac * maxSagPx))) *
+                        (direction === "concave" ? -1 : 1);
+                      onUpdateScreen(selectedScreen.id, {
+                        geometry: {
+                          ...geom,
+                          radiusMm: nextArc.radiusMm,
+                          centralAngleDeg: nextArc.centralAngleDeg,
+                          curveIntensity: intensity,
+                        },
+                      });
+                    }}
+                    className="w-full accent-[var(--accent)] cursor-pointer"
+                  />
+
+                  <div className="grid grid-cols-4 gap-1">
+                    {[3, 6, 10, 18].map((rM) => (
+                      <button
+                        key={rM}
+                        type="button"
+                        onClick={() => {
+                          const safeR = Math.max(minSafeRM, rM);
+                          const nextArc = computeArcSpec({
+                            arcLengthMm: buildSheet.size.buildableWidthMm,
+                            rows: buildSheet.size.rows,
+                            cabW: activeProduct.cabinetMm.w,
+                            cabH: activeProduct.cabinetMm.h,
+                            radiusMm: safeR * 1000,
+                            direction,
+                          });
+                          const maxSagPx = 110;
+                          const sagFrac = Math.min(1, nextArc.sagittaMm / Math.max(1, buildSheet.size.buildableWidthMm * 0.35));
+                          const intensity =
+                            Math.round(Math.max(8, Math.min(maxSagPx, sagFrac * maxSagPx))) *
+                            (direction === "concave" ? -1 : 1);
+                          onUpdateScreen(selectedScreen.id, {
+                            geometry: {
+                              ...geom,
+                              radiusMm: nextArc.radiusMm,
+                              centralAngleDeg: nextArc.centralAngleDeg,
+                              curveIntensity: intensity,
+                            },
+                          });
+                        }}
+                        className="min-h-[40px] rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--text-2)] hover:border-[var(--accent)] cursor-pointer"
+                      >
+                        {rM}m
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 text-[13px] bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] p-2 spec-num">
                     <div>
-                      <span className="text-[var(--text-2)] block text-[12px]">CHORD</span>
-                      <span className="text-[var(--text)]">{Math.round(arc.chordWidthMm)}mm</span>
+                      <span className="text-[var(--text-2)] block text-[13px]">CHORD</span>
+                      <span className="text-[var(--text)] font-medium">{Math.round(arc.chordWidthMm)}mm</span>
                     </div>
-                    <div>
-                      <span className="text-[var(--text-2)] block text-[12px]">SAGITTA</span>
-                      <span className="text-[var(--accent)]">{Math.round(arc.sagittaMm)}mm</span>
+                    <div title="How much the wall curves">
+                      <span className="text-[var(--text-2)] block text-[13px]">SAGITTA</span>
+                      <span className="text-[var(--accent)] font-medium block">{Math.round(arc.sagittaMm)}mm</span>
                     </div>
-                    <div>
-                      <span className="text-[var(--text-2)] block text-[12px]">CAB ANGLE</span>
-                      <span className={angleExceeded ? "text-[var(--bad)] font-bold" : "text-[var(--accent)]"}>
+                    <div title="How much the wall curves">
+                      <span className="text-[var(--text-2)] block text-[13px]">CAB ANGLE</span>
+                      <span className={angleExceeded ? "text-[var(--bad)] font-bold block" : "text-[var(--accent)] font-medium block"}>
                         {arc.anglePerCabinetDeg.toFixed(1)}°
                       </span>
                     </div>
                   </div>
 
                   {(radiusTooTight || angleExceeded) && (
-                    <div className="text-[12px] font-sans text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded p-1.5">
+                    <div className="text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded-[6px] p-2 space-y-1.5">
                       {radiusTooTight && (
-                        <div>Radius {(arc.radiusMm / 1000).toFixed(1)}m &lt; product min {activeProduct.minCurveRadiusM}m.</div>
+                        <div>Radius {(arc.radiusMm / 1000).toFixed(1)}m is tighter than product minimum ({activeProduct.minCurveRadiusM}m).</div>
                       )}
                       {angleExceeded && (
                         <div>Cabinet angle {arc.anglePerCabinetDeg.toFixed(1)}° exceeds {maxLock}° lock limit.</div>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => applyWarningFix("curve_radius_tight")}
+                        className="min-h-[40px] px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--accent)] text-[var(--accent)] text-[13px] font-medium cursor-pointer"
+                      >
+                        Switch to flexible curve module
+                      </button>
                     </div>
                   )}
-                </div>
+                </section>
               );
             })()}
 
@@ -1121,10 +1139,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               const cylGeom = selectedScreen.geometry;
               const spinDeg = Math.round(cylGeom.wrapAngleDeg ?? 0);
               return (
-                <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-1">
-                  <div className="flex items-center justify-between text-[12px] font-sans">
-                    <span className="text-[var(--accent)] font-bold">Column Spin</span>
-                    <span>{spinDeg}°</span>
+                <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                      <span>Column Spin</span>
+                      <InfoTooltip
+                        label="Column spin"
+                        text="Rotate artwork and cabinet seams horizontally around the column."
+                      />
+                    </span>
+                    <span className="font-mono spec-num">{spinDeg}°</span>
                   </div>
                   <input
                     type="range"
@@ -1141,103 +1165,404 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         },
                       })
                     }
-                    className="w-full accent-[var(--accent)] cursor-pointer h-1.5 bg-[var(--bg)] rounded-[6px]"
+                    className="w-full accent-[var(--accent)] cursor-pointer"
                   />
-                </div>
+                </section>
               );
             })()}
 
             {currentShape === "custom" && (
-              <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-2 space-y-1.5">
-                <div className="flex items-center justify-between text-[12px] font-sans">
-                  <span className="text-[var(--accent)] font-bold">
+              <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-semibold text-[var(--text)]">
                     Polygon ({customPoints.length} pts)
                   </span>
-                  <div className="flex gap-1">
+                  <div className="flex gap-1.5">
                     <button
                       type="button"
                       disabled={customPoints.length <= 3}
                       onClick={() => onRemoveCustomPoint?.(selectedScreen.id)}
-                      className="px-1.5 py-0.5 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px]"
+                      aria-label="Remove polygon point"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px]"
                     >
-                      <Minus className="size-2.5" />
+                      <Minus className="size-4" strokeWidth={1.5} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddCustomPoint?.(selectedScreen.id)}
-                      className="px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-bold"
+                      aria-label="Add polygon point"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[13px]"
                     >
-                      <Plus className="size-2.5" />
+                      <Plus className="size-4" strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-4 gap-1.5">
                   {(["triangle", "quad", "chevron", "hexagon"] as const).map((p) => (
                     <button
                       key={p}
                       type="button"
                       onClick={() => onApplyCustomPreset?.(selectedScreen.id, p)}
-                      className="py-0.5 rounded bg-[var(--panel)] border border-[var(--edge)] text-[12px] font-sans capitalize text-[var(--text-2)] hover:border-[var(--accent)]"
+                      className="min-h-[40px] rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] capitalize text-[var(--text-2)] hover:border-[var(--accent)] cursor-pointer"
                     >
                       {p}
                     </button>
                   ))}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* 5. LED Visual Content */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
-              <input
-                ref={contentFileInputRef}
-                type="file"
-                accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
-                className="hidden"
-                onChange={handleContentFileChange}
-              />
-              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
-                <span className="flex items-center gap-1">
-                  <Layers className="size-3 text-[var(--accent)]" />
-                  <span>LED Content</span>
-                </span>
-                {selectedScreen.content && (
-                  <button
-                    type="button"
-                    onClick={() => onRemoveLedContent(selectedScreen.id)}
-                    className="text-[12px] text-[var(--bad)] hover:underline"
-                  >
-                    Remove
-                  </button>
-                )}
+            {/* QUOTE ORDER 2: PRODUCT (Card) */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Database className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">Product</h3>
+                  <InfoTooltip
+                    label="LED product"
+                    text="Cabinet pitch, module dimensions and brightness used to compute exact buildable numbers."
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("advanced")}
+                  className="min-h-[40px] px-2 text-[13px] text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  Edit catalog
+                </button>
               </div>
+
               <button
                 type="button"
-                disabled={isUploading}
-                onClick={() => contentFileInputRef.current?.click()}
-                className="w-full py-1 px-2 rounded border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--accent)] text-[12px] font-sans truncate"
+                data-testid="product-picker-btn"
+                onClick={() => setShowProductList((v) => !v)}
+                className="w-full min-h-[44px] text-left bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] p-2.5 transition-colors cursor-pointer"
               >
-                {selectedScreen.content
-                  ? `Replace: ${selectedScreen.content.name}`
-                  : "Upload Artwork / Video onto Screen"}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-[var(--text)] truncate">
+                    {activeProduct.name}
+                  </span>
+                  <span className="text-[13px] px-2 py-0.5 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[var(--accent)] shrink-0 capitalize">
+                    {activeProduct.environment}
+                  </span>
+                </div>
+                <div className="text-[13px] text-[var(--text-2)] mt-1 spec-num">
+                  P{activeProduct.pitchMm.toFixed(2)} · {activeProduct.nits.toLocaleString()} nits · {activeProduct.cabinetMm.w}×{activeProduct.cabinetMm.h} mm · {activeProduct.ip}
+                </div>
               </button>
-            </div>
 
-            {/* 6. Lighting Honesty (4 Honest Environments + Real Product Nits) */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
-                <span
-                  className="flex items-center gap-1"
-                  title="Physically based simulation using the selected product's real nits against ambient light"
+              {activeProduct.isTypical && (
+                <p className="text-[13px] text-[var(--warn)]">
+                  Typical values — confirm with your supplier datasheet.
+                </p>
+              )}
+
+              {showProductList && (
+                <div className="rounded-[6px] border border-[var(--accent)] bg-[var(--panel)] p-2 space-y-2">
+                  <div className="relative">
+                    <Search className="size-4 text-[var(--text-2)] absolute left-2.5 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
+                    <input
+                      type="text"
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      placeholder="Search pitch, indoor, outdoor..."
+                      className="w-full min-h-[40px] pl-8 pr-2.5 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] text-[13px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1.5">
+                    {filteredProducts.map((prod) => (
+                      <button
+                        key={prod.id}
+                        type="button"
+                        data-testid={`product-option-${prod.id}`}
+                        onClick={() => {
+                          onUpdateScreen(selectedScreen.id, {
+                            productId: prod.id,
+                            pitchMm: prod.pitchMm,
+                          });
+                          setShowProductList(false);
+                          onChecklistAction?.("product");
+                          logTimingEvent("product_chosen");
+                        }}
+                        className={`w-full min-h-[42px] text-left p-2 rounded-[6px] text-[13px] border transition-colors cursor-pointer ${
+                          prod.id === activeProduct.id
+                            ? "bg-[var(--raised)] border-[var(--accent)] text-[var(--text)]"
+                            : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        <div className="flex justify-between font-semibold">
+                          <span className="truncate">{prod.name}</span>
+                          <span className="text-[var(--accent)] shrink-0 ml-2">
+                            {prod.nits.toLocaleString()} nits
+                          </span>
+                        </div>
+                        <div className="text-[13px] text-[var(--text-2)] spec-num">
+                          {prod.cabinetMm.w}×{prod.cabinetMm.h}mm · {prod.cabinetPx.w}×{prod.cabinetPx.h}px · {prod.environment}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* QUOTE ORDER 3: FOUR BIG RESULT CARDS (Size, Resolution, Cabinets, Power) */}
+            <section aria-label="Primary buildable summary" className="grid grid-cols-2 gap-2">
+              <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-1">
+                <div className="flex items-center justify-between text-[13px] text-[var(--text-2)]">
+                  <span>Size</span>
+                  <InfoTooltip
+                    label="Buildable size"
+                    text="Actual wall size rounded to whole LED cabinets."
+                  />
+                </div>
+                <div className="text-[15px] font-semibold text-[var(--text)] spec-num leading-tight">
+                  {formatDimensionsPair(
+                    buildSheet.size.buildableWidthMm,
+                    buildSheet.size.buildableHeightMm,
+                    userSettings.lengthUnit,
+                    userSettings.numberFormat
+                  )}
+                </div>
+                <div className="text-[13px] text-[var(--text-2)] spec-num">
+                  {formatArea(buildSheet.size.areaM2, userSettings.areaUnit, userSettings.numberFormat)}
+                </div>
+              </div>
+
+              <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-1">
+                <div className="flex items-center justify-between text-[13px] text-[var(--text-2)]">
+                  <span>Resolution</span>
+                  <InfoTooltip
+                    label="Resolution"
+                    text="Total physical LED dots wide by tall across all cabinets."
+                  />
+                </div>
+                <div className="text-[15px] font-semibold text-[var(--text)] spec-num leading-tight">
+                  {buildSheet.pixels.resolutionW.toLocaleString()} × {buildSheet.pixels.resolutionH.toLocaleString()} px
+                </div>
+                <div className="text-[13px] text-[var(--text-2)] spec-num">
+                  {buildSheet.pixels.megapixels} MP
+                </div>
+              </div>
+
+              <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-1">
+                <div className="flex items-center justify-between text-[13px] text-[var(--text-2)]">
+                  <span>Cabinets</span>
+                  <InfoTooltip
+                    label="Cabinets"
+                    text="Total active LED cabinets in columns by rows, plus spares."
+                  />
+                </div>
+                <div className="text-[15px] font-semibold text-[var(--accent)] spec-num leading-tight">
+                  {buildSheet.size.cabinetCount} cabinets
+                </div>
+                <div className="text-[13px] text-[var(--text-2)] spec-num">
+                  {buildSheet.size.cols} × {buildSheet.size.rows} (+{Math.max(1, Math.ceil(buildSheet.size.cabinetCount * (userSettings.defaultSparePct / 100)))} spare)
+                </div>
+              </div>
+
+              <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-1">
+                <div className="flex items-center justify-between text-[13px] text-[var(--text-2)]">
+                  <span>Power</span>
+                  <InfoTooltip
+                    label="Electrical power"
+                    text="Typical average load during video playback, peak load, and required breaker circuits."
+                  />
+                </div>
+                <div className="text-[15px] font-semibold text-[var(--accent)] spec-num leading-tight">
+                  {buildSheet.power.typicalKw.toFixed(2)} kW typ
+                </div>
+                <div className="text-[13px] text-[var(--text-2)] spec-num">
+                  {buildSheet.power.maxKw.toFixed(2)} kW max · {buildSheet.power.circuits} circ
+                </div>
+              </div>
+            </section>
+
+            {/* Actionable Warnings with One-Click Fixes */}
+            {buildSheet.warnings.length > 0 && (
+              <section className="space-y-2" aria-label="Quote warnings and quick fixes">
+                {buildSheet.warnings.map((w) => {
+                  let fixLabel: string | null = null;
+                  if (w.code === "insufficient_nits") {
+                    fixLabel = "Switch to an outdoor 7,000-nit product";
+                  } else if (w.code === "non_ip65_outdoor") {
+                    fixLabel = "Switch to an IP65 weatherproof cabinet";
+                  } else if (w.code === "curve_radius_tight") {
+                    fixLabel = "Switch to flexible curve module";
+                  } else if (w.code === "pitch_too_coarse") {
+                    fixLabel = "Switch to finer-pitch P1.95";
+                  } else if (w.code === "content_aspect_crop" || w.code === "content_aspect_letterbox") {
+                    fixLabel = "Match screen height to artwork ratio";
+                  }
+
+                  return (
+                    <div
+                      key={w.code}
+                      className={`p-3 rounded-[6px] border text-[13px] space-y-2 ${
+                        w.severity === "error"
+                          ? "bg-[var(--raised)] border-[var(--bad)] text-[var(--bad)]"
+                          : "bg-[var(--raised)] border-[var(--warn)] text-[var(--warn)]"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2 leading-snug">
+                        <AlertTriangle className="size-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                        <span>{w.message}</span>
+                      </div>
+                      {fixLabel && (
+                        <button
+                          type="button"
+                          onClick={() => applyWarningFix(w.code)}
+                          className="min-h-[40px] px-3 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] text-[var(--text)] text-[13px] font-medium cursor-pointer"
+                        >
+                          {fixLabel}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+
+            {/* QUOTE ORDER 4: COLLAPSIBLE DETAILS */}
+            <details className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] group">
+              <summary className="px-3 min-h-[42px] flex items-center justify-between cursor-pointer text-[13px] font-medium text-[var(--text)] list-none">
+                <span>Full engineering &amp; mounting details</span>
+                <ChevronDown className="size-4 text-[var(--text-2)] group-open:rotate-180 transition-transform" strokeWidth={1.5} />
+              </summary>
+              <div className="px-3 pb-3 pt-2 border-t border-[var(--edge)] space-y-1.5 text-[13px] spec-num">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Requested</span>
+                  <span className="text-right text-[var(--text)]">
+                    {formatDimensionsPair(
+                      buildSheet.size.requestedWidthMm,
+                      buildSheet.size.requestedHeightMm,
+                      userSettings.lengthUnit,
+                      userSettings.numberFormat
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Weight (total)</span>
+                  <span className="text-right text-[var(--text)]">
+                    {buildSheet.weight.totalKg.toFixed(1)} kg ({buildSheet.weight.kgPerM2Total} kg/m²)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Data ports</span>
+                  <span className="text-right text-[var(--accent)]">
+                    {buildSheet.data.portsNeeded} ports · {buildSheet.data.controllersCount} × {buildSheet.data.controller.name}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Receiving cards</span>
+                  <span className="text-right text-[var(--text)]">
+                    {buildSheet.data.receivingCardsCount} pcs
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Heat output</span>
+                  <span className="text-right text-[var(--text)]">
+                    {buildSheet.power.heatBtuPerHourMax.toLocaleString()} BTU/h max
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--text-2)]">Viewing range</span>
+                  <span className="text-right text-[var(--text)]">
+                    {buildSheet.viewingDistance.minMeters}m min · {buildSheet.viewingDistance.comfortableMinMeters}–{buildSheet.viewingDistance.comfortableMaxMeters}m
+                  </span>
+                </div>
+              </div>
+            </details>
+
+            {/* QUOTE ORDER 5: ACTIONS (Copy, PDF, Share) */}
+            <section className="space-y-2 pt-1">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyQuotation}
+                  data-testid="quote-copy-btn"
+                  className="min-h-[42px] px-2 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Sun className="size-3 text-[var(--accent)]" />
-                  <span>Lighting (Physically Based)</span>
-                </span>
-                <span className="text-[var(--accent)] font-bold">
+                  {copiedBOM ? (
+                    <Check className="size-4 text-[var(--ok)]" strokeWidth={1.5} />
+                  ) : (
+                    <Copy className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  )}
+                  <span>{copiedBOM ? "Copied" : "Copy"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!photo || pdfExporting}
+                  onClick={handleExportPdf}
+                  data-testid="quote-pdf-btn"
+                  className="min-h-[42px] px-2 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] disabled:opacity-40 text-[13px] font-medium text-[var(--text)] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileText className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  <span>{pdfExporting ? "..." : "PDF"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!photo}
+                  onClick={handleCreateShare}
+                  data-testid="quote-share-btn"
+                  className="min-h-[42px] px-2 rounded-[6px] bg-[var(--accent)] hover:opacity-90 disabled:opacity-40 text-[var(--accent-ink)] text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="size-4" strokeWidth={1.5} />
+                  <span>Share</span>
+                </button>
+              </div>
+
+              {shareInfo && (
+                <div
+                  data-testid="share-link-banner"
+                  className="rounded-[6px] bg-[var(--bg)] border border-[var(--accent)] p-2.5 space-y-1.5 text-[13px]"
+                >
+                  <div className="flex items-center justify-between text-[var(--ok)] font-medium">
+                    <span>Customer link ready (copied)</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const { revokeShareLink } = await import("@/lib/share/shareStorage");
+                        revokeShareLink(shareInfo.id);
+                        setShareInfo(null);
+                      }}
+                      className="min-h-[40px] px-2 text-[var(--bad)] hover:underline cursor-pointer"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                  <a
+                    href={shareInfo.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="share-created-url"
+                    className="block truncate text-[var(--accent)] underline"
+                  >
+                    {shareInfo.url}
+                  </a>
+                </div>
+              )}
+            </section>
+          </div>
+        ) : activeTab === "look" ? (
+          <div className="space-y-4">
+            {/* Lighting environment */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Sun className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">Site lighting</h3>
+                  <InfoTooltip
+                    label="Site lighting"
+                    text="Simulates how bright the selected product looks against ambient daylight or indoor light."
+                  />
+                </div>
+                <span className="text-[13px] font-semibold text-[var(--accent)] spec-num">
                   {activeProduct.nits.toLocaleString()} nits
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-1">
+              <div className="grid grid-cols-2 gap-2">
                 {[
                   { id: "indoor_dark" as const, label: "Indoor / Stage", icon: Moon },
                   { id: "indoor_windows" as const, label: "Indoor Windows", icon: Building2 },
@@ -1256,284 +1581,363 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                           blackLevel: rec.ambientWashoutPct,
                         })
                       }
-                      className={`py-1 px-1.5 rounded text-[12px] font-sans border flex items-center gap-1 transition-colors ${
-                        active
-                          ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
-                          : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)]"
-                      }`}
                       title={`Recommended: ${rec.minNits.toLocaleString()}–${rec.maxNits.toLocaleString()} nits`}
+                      className={`min-h-[42px] px-2.5 rounded-[6px] text-[13px] border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--raised)] border-[var(--accent)] text-[var(--text)] font-semibold"
+                          : "bg-[var(--panel)] border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)]"
+                      }`}
                     >
-                      <Icon className="size-2.5 shrink-0" />
+                      <Icon className="size-4 shrink-0" strokeWidth={1.5} />
                       <span className="truncate">{label}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
 
-            {/* 6B. Occlusion Masks ("Hide behind object") */}
-            <div className="rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/70 p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[12px] font-sans uppercase text-[var(--text-2)]">
-                <span>Occlusion Masks</span>
-                <span className="text-[var(--text-2)]">
+            {/* Artwork / Video on Screen */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">Screen content</h3>
+                  <InfoTooltip
+                    label="Screen content"
+                    text="Upload an image or video to preview your customer's branding or media on the wall."
+                  />
+                </div>
+                {selectedScreen.content && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveLedContent(selectedScreen.id)}
+                    className="min-h-[40px] px-2 text-[13px] text-[var(--bad)] hover:underline cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={() => contentFileInputRef.current?.click()}
+                className="w-full min-h-[42px] px-3 rounded-[6px] border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--panel)] text-[var(--text)] text-[13px] truncate cursor-pointer"
+              >
+                {selectedScreen.content
+                  ? `Replace: ${selectedScreen.content.name}`
+                  : "Upload artwork or video"}
+              </button>
+            </section>
+
+            {/* Brightness & Ambient Glare Sliders */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-3">
+              <div>
+                <div className="flex items-center justify-between text-[13px] mb-1">
+                  <span className="flex items-center gap-1 text-[var(--text)] font-medium">
+                    <span>Operating brightness</span>
+                    <InfoTooltip
+                      label="Operating brightness"
+                      text="Adjust screen brightness output relative to full capacity."
+                    />
+                  </span>
+                  <span className="spec-num text-[var(--accent)]">{selectedScreen.brightness}%</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Operating brightness percentage"
+                  min={30}
+                  max={150}
+                  step={5}
+                  value={selectedScreen.brightness}
+                  onChange={(e) =>
+                    onUpdateScreen(selectedScreen.id, { brightness: parseInt(e.target.value, 10) })
+                  }
+                  className="w-full accent-[var(--accent)] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[13px] mb-1">
+                  <span className="flex items-center gap-1 text-[var(--text)] font-medium">
+                    <span>Daylight glare veil</span>
+                    <InfoTooltip
+                      label="Daylight glare veil"
+                      text="Controls how much ambient sunlight softens black contrast on the display."
+                    />
+                  </span>
+                  <span className="spec-num text-[var(--text-2)]">{selectedScreen.blackLevel}%</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Daylight glare level"
+                  min={0}
+                  max={80}
+                  step={2}
+                  value={selectedScreen.blackLevel}
+                  onChange={(e) =>
+                    onUpdateScreen(selectedScreen.id, { blackLevel: parseInt(e.target.value, 10) })
+                  }
+                  className="w-full accent-[var(--accent)] cursor-pointer"
+                />
+              </div>
+            </section>
+          </div>
+        ) : (
+          /* ADVANCED TAB */
+          <div className="space-y-4">
+            {/* Improve photo accuracy (Vanishing Lines Calibration) + Per-Corner Residuals */}
+            {onToggleLensCalibMode && (
+              <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">
+                    Advanced: Improve photo accuracy
+                  </h3>
+                  <InfoTooltip
+                    label="Improve photo accuracy"
+                    text="Mark two pairs of parallel edges on the building so LedView estimates focal length without camera EXIF data."
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleLensCalibMode}
+                  className={`w-full min-h-[42px] px-3 rounded-[6px] text-[13px] font-medium border cursor-pointer ${
+                    isLensCalibMode
+                      ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-ink)] font-semibold"
+                      : "bg-[var(--panel)] border-[var(--edge)] text-[var(--text)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  {isLensCalibMode
+                    ? "Drawing parallel lines on photo..."
+                    : "Advanced: Improve photo accuracy"}
+                </button>
+                {lensStatusNote && (
+                  <p className="text-[13px] text-[var(--accent)]">{lensStatusNote}</p>
+                )}
+
+                {reliability && reliability.cornerResiduals.length > 0 && (
+                  <div className="pt-2 border-t border-[var(--edge)] space-y-1 text-[13px]">
+                    <div className="font-medium text-[var(--text-2)]">
+                      Per-corner fit check (RMS {reliability.reprojectionRmsPx.toFixed(1)} px):
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 spec-num">
+                      {reliability.cornerResiduals.map((cr) => (
+                        <div
+                          key={cr.key}
+                          className="flex justify-between px-2 py-1 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)]"
+                        >
+                          <span className="text-[var(--text-2)]">{cr.key}</span>
+                          <span className="text-[var(--text)]">{cr.errPx.toFixed(1)} px</span>
+                        </div>
+                      ))}
+                    </div>
+                    {reliability.spineResidualPx !== undefined && (
+                      <div className="text-[13px] text-[var(--text-2)]">
+                        Corner ridge fold: {reliability.spineResidualPx.toFixed(1)} px
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Hide behind objects (Occlusion Masks) */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-[14px] font-semibold text-[var(--text)]">
+                    Hide behind objects
+                  </h3>
+                  <InfoTooltip
+                    label="Hide behind objects"
+                    text="Trace foreground poles, trees or beams that sit in front of the LED wall."
+                  />
+                </div>
+                <span className="text-[13px] text-[var(--text-2)]">
                   {(selectedScreen.occlusionMasks ?? []).length} active
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => onToggleOcclusionMode?.()}
-                className={`w-full py-1.5 px-2 rounded text-[12px] font-sans border transition-colors ${
+                className={`w-full min-h-[42px] px-3 rounded-[6px] text-[13px] font-medium border cursor-pointer ${
                   isOcclusionMode
-                    ? "bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-bold"
-                    : "bg-[var(--bg)] border-[var(--edge)] text-[var(--text)] hover:border-[var(--accent)]"
+                    ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-ink)] font-semibold"
+                    : "bg-[var(--panel)] border-[var(--edge)] text-[var(--text)] hover:border-[var(--accent)]"
                 }`}
               >
-                {isOcclusionMode ? "Drawing Mask (Click Finish on Canvas)" : "Hide behind object"}
+                {isOcclusionMode ? "Tracing on canvas (click Finish)" : "Trace foreground object"}
               </button>
+
               {(selectedScreen.occlusionMasks ?? []).length > 0 && (
-                <div className="space-y-1 pt-1">
+                <div className="space-y-1.5">
                   {(selectedScreen.occlusionMasks ?? []).map((mask, idx) => (
                     <div
                       key={mask.id}
-                      className="flex items-center justify-between gap-2 bg-[var(--bg)] border border-[var(--edge)] rounded px-2 py-1 text-[12px] font-sans"
+                      className="flex items-center justify-between gap-2 p-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px]"
                     >
-                      <span className="text-[var(--text-2)] shrink-0">
-                        Mask {idx + 1} ({mask.points.length}p)
+                      <span className="truncate text-[var(--text)]">
+                        Cutout {idx + 1} ({mask.points.length} pts)
                       </span>
-                      <div className="flex items-center gap-1 flex-1">
-                        <span className="text-[12px] text-[var(--text-2)]">Feather</span>
-                        <input
-                          type="range"
-                          aria-label={`Feather mask ${idx + 1}`}
-                          min={0}
-                          max={4}
-                          step={0.5}
-                          value={mask.featherPx ?? 0}
-                          onChange={(e) =>
-                            onUpdateOcclusionMaskFeather?.(
-                              selectedScreen.id,
-                              mask.id,
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-full accent-[var(--accent)]"
-                        />
-                        <span className="text-[var(--text)] w-6 text-right">
-                          {mask.featherPx ?? 0}px
-                        </span>
+                      <div className="flex items-center gap-1.5">
+                        <label className="text-[13px] text-[var(--text-2)] flex items-center gap-1">
+                          <span>Softness</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={12}
+                            step={0.5}
+                            value={mask.featherPx}
+                            onChange={(e) =>
+                              onUpdateOcclusionMaskFeather?.(
+                                selectedScreen.id,
+                                mask.id,
+                                parseFloat(e.target.value) || 0
+                              )
+                            }
+                            className="w-12 min-h-[40px] bg-[var(--bg)] border border-[var(--edge)] rounded-[6px] px-1 text-right spec-num"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveOcclusionMask?.(selectedScreen.id, mask.id)}
+                          aria-label={`Remove cutout ${idx + 1}`}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--bad)]"
+                        >
+                          <Trash2 className="size-4" strokeWidth={1.5} />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveOcclusionMask?.(selectedScreen.id, mask.id)}
-                        className="text-[var(--text-2)] hover:text-[var(--bad)]"
-                        title="Remove mask"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* 7. Structured Build Sheet Readout (Right-Aligned Monospace, 1 Unit Per Line) */}
-            <div className="rounded-[6px] border border-[var(--accent)]/40 bg-[var(--bg)] p-2.5 space-y-2 text-[12px]">
-              <div className="flex items-center justify-between border-b border-[var(--edge)] pb-1">
-                <span className="font-sans font-bold uppercase text-[var(--accent)]">
-                  Buildable Specs
-                </span>
-                <span className="font-sans text-[12px] text-[var(--text-2)]">
-                  {buildSheet.size.aspectFraction} ({buildSheet.size.aspectDecimal}:1)
-                </span>
+            {/* Site photo management */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-[14px] font-semibold text-[var(--text)]">Site photo</h3>
+                <InfoTooltip
+                  label="Site photo"
+                  text="Replace the building photo or clear the scene."
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() => bgFileInputRef.current?.click()}
+                  className="flex-1 min-h-[40px] px-3 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Change photo
+                </button>
+                <button
+                  type="button"
+                  onClick={onRemovePhoto}
+                  className="min-h-[40px] px-3 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--bad)] cursor-pointer"
+                >
+                  Clear photo
+                </button>
+              </div>
+            </section>
+
+            {/* Hardware Catalog + Units & Locale */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[14px] font-semibold text-[var(--text)]">
+                  Units &amp; catalog
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowCatalogModal(true)}
+                  className="min-h-[40px] px-3 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[13px] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Manage catalog ({catalog.length})
+                </button>
               </div>
 
-              <div className="space-y-1 font-sans">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Size</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.size.buildableWidthMm} × {buildSheet.size.buildableHeightMm} mm
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Cabinets</span>
-                  <span className="text-right text-[var(--accent)]">
-                    {buildSheet.size.cols} × {buildSheet.size.rows} ({buildSheet.size.cabinetCount} pcs)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Area</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.size.areaM2.toFixed(2)} m²
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Pixels</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.pixels.resolutionW.toLocaleString()} ×{" "}
-                    {buildSheet.pixels.resolutionH.toLocaleString()} px
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Standard</span>
-                  <span className="text-right text-[var(--text-2)]">
-                    {buildSheet.pixels.nearestStandard.relation}{" "}
-                    {buildSheet.pixels.nearestStandard.name}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Power (Max)</span>
-                  <span className="text-right text-[var(--accent)]">
-                    {buildSheet.power.maxKw.toFixed(2)} kW
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Power (Typ)</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.power.typicalKw.toFixed(2)} kW ({buildSheet.power.circuits} circ)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Heat</span>
-                  <span className="text-right text-[var(--text-2)]">
-                    {buildSheet.power.heatBtuPerHourMax.toLocaleString()} BTU/h
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Weight</span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.weight.totalKg.toFixed(1)} kg ({buildSheet.weight.kgPerM2Total} kg/m²)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-2)]">Data Ports</span>
-                  <span className="text-right text-[var(--accent)]">
-                    {buildSheet.data.portsNeeded} ports ({buildSheet.data.controllersCount} ctrl)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span
-                    className="text-[var(--text-2)] flex items-center gap-0.5"
-                    title="Rule of thumb: minimum = pitch in metres, comfortable = 2–3×"
+              <div className="grid grid-cols-2 gap-2 text-[13px]">
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Length display</span>
+                  <select
+                    value={userSettings.lengthUnit}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({ lengthUnit: e.target.value as LengthUnit })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
                   >
-                    <span>Viewing</span>
-                    <HelpCircle className="size-2.5" />
-                  </span>
-                  <span className="text-right text-[var(--text)]">
-                    {buildSheet.viewingDistance.minMeters}m – {buildSheet.viewingDistance.comfortableMaxMeters}m
-                  </span>
-                </div>
-              </div>
+                    <option value="mm">Millimetres (mm)</option>
+                    <option value="m">Metres (m)</option>
+                    <option value="ft-in">Feet &amp; inches (ft-in)</option>
+                  </select>
+                </label>
 
-              {/* Warnings Engine */}
-              {buildSheet.warnings.length > 0 && (
-                <div className="space-y-1 pt-1.5 border-t border-[var(--edge)]">
-                  {buildSheet.warnings.map((w) => (
-                    <div
-                      key={w.code}
-                      className={`p-1.5 rounded border text-[12px] leading-snug flex items-start gap-1.5 ${
-                        w.severity === "error"
-                          ? "bg-rose-950/50 border-rose-700/60 text-[var(--bad)]"
-                          : "bg-amber-950/40 border-amber-700/50 text-[var(--warn)]"
-                      }`}
-                    >
-                      <AlertTriangle className="size-3 shrink-0 mt-0.5" />
-                      <span>{w.message}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Pitch Action Buttons: Copy Specs, Export PDF, Share Link */}
-              <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-[var(--edge)]">
-                <button
-                  type="button"
-                  onClick={handleCopyQuotation}
-                  className="py-1.5 px-1 rounded bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans text-[var(--text)] flex items-center justify-center gap-1"
-                >
-                  {copiedBOM ? <Check className="size-3 text-[var(--ok)]" /> : <Copy className="size-3 text-[var(--accent)]" />}
-                  <span>{copiedBOM ? "Copied" : "Copy"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!photo || pdfExporting}
-                  onClick={handleExportPdf}
-                  className="py-1.5 px-1 rounded bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--edge)] disabled:opacity-40 text-[12px] font-sans text-[var(--text)] flex items-center justify-center gap-1"
-                >
-                  <FileText className="size-3 text-[var(--accent)]" />
-                  <span>{pdfExporting ? "..." : "PDF"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!photo}
-                  onClick={handleCreateShare}
-                  className="py-1.5 px-1 rounded bg-[var(--accent)] hover:bg-[var(--accent)]/90 disabled:opacity-40 text-[var(--bg)] text-[12px] font-sans font-bold flex items-center justify-center gap-1"
-                >
-                  <Share2 className="size-3" />
-                  <span>Share</span>
-                </button>
-              </div>
-
-              {shareInfo && (
-                <div className="rounded bg-[var(--panel)] border border-[var(--accent)]/40 p-1.5 space-y-1 text-[12px] font-sans">
-                  <div className="flex items-center justify-between text-[var(--accent)]">
-                    <span>View-only link copied!</span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const { revokeShareLink } = await import("@/lib/share/shareStorage");
-                        revokeShareLink(shareInfo.id);
-                        setShareInfo(null);
-                      }}
-                      className="text-[var(--bad)] hover:underline"
-                    >
-                      Revoke
-                    </button>
-                  </div>
-                  <a
-                    href={shareInfo.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block truncate text-[var(--text-2)] underline hover:text-white"
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Area unit</span>
+                  <select
+                    value={userSettings.areaUnit}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({ areaUnit: e.target.value as AreaUnit })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
                   >
-                    {shareInfo.url}
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="text-center py-8 space-y-2">
-            <p className="text-[12px] font-sans text-[var(--text-2)]">[No display selected]</p>
-            <button
-              type="button"
-              onClick={onAddLedScreen}
-              className="px-3 py-1.5 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] font-sans text-[12px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 mx-auto"
-            >
-              <Plus className="size-3" />
-              <span>Add Display</span>
-            </button>
+                    <option value="m2">Square metres (m²)</option>
+                    <option value="sqft">Square feet (sq ft)</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Currency</span>
+                  <select
+                    value={userSettings.currency}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({ currency: e.target.value as CurrencyCode })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                  >
+                    <option value="INR">INR (₹)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                    <option value="AED">AED</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[var(--text-2)] block">Number format</span>
+                  <select
+                    value={userSettings.numberFormat}
+                    onChange={(e) =>
+                      handleUpdateUserSettings({ numberFormat: e.target.value as NumberLocaleFormat })
+                    }
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                  >
+                    <option value="en-IN">India (1,50,000)</option>
+                    <option value="en-US">International (150,000)</option>
+                  </select>
+                </label>
+              </div>
+            </section>
           </div>
         )}
       </div>
 
-      {/* Hardware Catalog Manager Modal (Add / Edit / Import / Export JSON & CSV) */}
+      {/* Hardware Catalog Manager Modal */}
       {showCatalogModal && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] max-w-lg w-full p-5 text-[var(--text)] space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] max-w-lg w-full p-5 text-[var(--text)] space-y-4 max-h-[85vh] overflow-y-auto text-[13px]">
             <div className="flex items-center justify-between">
-              <h3 className="font-sans font-bold text-sm uppercase text-[var(--accent)]">
+              <h3 className="font-semibold text-[15px] text-[var(--text)]">
                 Dealer Hardware Catalog ({catalog.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCatalogModal(false)}
-                className="text-[13px] font-sans text-[var(--text-2)] hover:text-white"
+                className="min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[13px] text-[var(--text)]"
               >
                 Close
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <input
                 ref={catalogImportRef}
                 type="file"
@@ -1563,7 +1967,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => catalogImportRef.current?.click()}
-                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
+                className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[13px]"
               >
                 Import JSON / CSV
               </button>
@@ -1578,7 +1982,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
+                className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[13px]"
               >
                 Export JSON
               </button>
@@ -1593,7 +1997,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans hover:border-[var(--accent)]"
+                className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[13px]"
               >
                 Export CSV
               </button>
@@ -1604,29 +2008,29 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   saveCatalog(DEFAULT_CATALOG);
                   setCatalogStatus("Reset to typical defaults.");
                 }}
-                className="px-2.5 py-1 rounded bg-[var(--raised)] border border-[var(--edge)] text-[12px] font-sans text-[var(--accent)]"
+                className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] border border-[var(--edge)] text-[13px] text-[var(--accent)]"
               >
                 Reset Defaults
               </button>
             </div>
 
             {catalogStatus && (
-              <div className="text-[12px] font-sans text-[var(--accent)]">{catalogStatus}</div>
+              <div className="text-[13px] text-[var(--accent)]">{catalogStatus}</div>
             )}
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {catalog.map((p) => (
                 <div
                   key={p.id}
-                  className="p-2 rounded bg-[var(--bg)] border border-[var(--edge)] text-[12px] font-sans flex items-center justify-between gap-2"
+                  className="p-2.5 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] text-[13px] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-bold text-[var(--text)] truncate">{p.name}</div>
-                    <div className="text-[var(--text-2)]">
-                      {p.cabinetMm.w}×{p.cabinetMm.h}mm · {p.cabinetPx.w}×{p.cabinetPx.h}px · P{p.pitchMm.toFixed(2)} · {p.nits} nits · {p.ip}
+                    <div className="font-semibold text-[var(--text)] truncate">{p.name}</div>
+                    <div className="text-[var(--text-2)] spec-num">
+                      {p.cabinetMm.w}×{p.cabinetMm.h}mm · P{p.pitchMm.toFixed(2)} · {p.nits} nits · {p.ip}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       value={p.environment}
                       onChange={(e) => {
@@ -1638,7 +2042,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         setCatalog(updated);
                         saveCatalog(updated);
                       }}
-                      className="bg-[var(--panel)] border border-[var(--edge)] rounded px-1 py-0.5 text-[12px]"
+                      className="min-h-[40px] bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] px-2 text-[13px]"
                     >
                       <option value="indoor">indoor</option>
                       <option value="outdoor">outdoor</option>
@@ -1647,6 +2051,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                     </select>
                     <input
                       type="number"
+                      aria-label={`${p.name} brightness in nits`}
                       value={p.nits}
                       onChange={(e) => {
                         const n = parseInt(e.target.value, 10) || 1000;
@@ -1656,8 +2061,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                         setCatalog(updated);
                         saveCatalog(updated);
                       }}
-                      className="w-14 bg-[var(--panel)] border border-[var(--edge)] rounded px-1 py-0.5 text-[12px] text-right"
-                      title="Nits"
+                      className="w-20 min-h-[40px] bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] px-2 text-right spec-num"
+                      title="Brightness in nits"
                     />
                   </div>
                 </div>

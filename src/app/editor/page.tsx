@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEditor } from "@/hooks/useEditor";
 import { LeftSidebar } from "@/components/editor/LeftSidebar";
 import { ControlsPanel } from "@/components/editor/ControlsPanel";
 import { ExportButton } from "@/components/editor/ExportButton";
+import { StepGuideBar, type EditorWorkflowStep } from "@/components/editor/StepGuideBar";
 import {
   ArrowLeft,
   Save,
@@ -30,23 +31,12 @@ const CanvasEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex-1 h-full w-full bg-[#121013] flex items-center justify-center text-[#8c8681] text-xs font-mono">
-        Loading Canvas Engine...
+      <div className="flex-1 h-full w-full bg-[var(--bg)] flex items-center justify-center text-[var(--text-2)] text-[13px] font-sans">
+        Loading workspace...
       </div>
     ),
   }
 );
-
-interface ChecklistProgress {
-  placed: boolean;
-  scaled: boolean;
-  product: boolean;
-  grid: boolean;
-  shared: boolean;
-  dismissed: boolean;
-}
-
-const CHECKLIST_STORAGE_KEY = "ledview_onboarding_checklist_v1";
 
 export default function EditorPage() {
   const {
@@ -113,41 +103,15 @@ export default function EditorPage() {
     label: string;
   }>({ active: false, lengthMm: 2100, label: "door" });
 
-  // First-run checklist state (Part G)
-  const [checklist, setChecklist] = useState<ChecklistProgress>(() => {
-    if (typeof window === "undefined") {
-      return { placed: false, scaled: false, product: false, grid: false, shared: false, dismissed: false };
-    }
-    try {
-      const raw = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as ChecklistProgress;
-    } catch {
-      // ignore
-    }
-    return { placed: false, scaled: false, product: false, grid: false, shared: false, dismissed: false };
-  });
+  const photoQuickInputRef = useRef<HTMLInputElement | null>(null);
+  const [requestedActionNonce, setRequestedActionNonce] = useState<{
+    action: "scale" | "share";
+    nonce: number;
+  } | null>(null);
 
-  const updateChecklist = useCallback((patch: Partial<ChecklistProgress>) => {
-    setChecklist((prev) => {
-      const next = { ...prev, ...patch };
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-      }
-      return next;
-    });
-  }, []);
-
-  // Auto-tick "Place a screen" when screens.length > 0
   useEffect(() => {
     startTimingSessionIfNeeded();
-    if (screens.length > 0 && !checklist.placed) {
-      updateChecklist({ placed: true });
-    }
-  }, [screens.length, checklist.placed, updateChecklist]);
+  }, []);
 
   // Global Ctrl+Z / Ctrl+Y Undo/Redo shortcuts
   useEffect(() => {
@@ -266,7 +230,6 @@ export default function EditorPage() {
         referencePoints: [p1, p2],
         scaleBadge: `Scale: reference ${refScaleConfig.label}, ±5%`,
       });
-      updateChecklist({ scaled: true });
       logTimingEvent("scale_set");
     }
     setRefScaleConfig((prev) => ({ ...prev, active: false }));
@@ -295,11 +258,65 @@ export default function EditorPage() {
     setIsLensCalibMode(false);
   };
 
+  const activeScreen = screens.find((s) => s.id === selectedId) || screens[0] || null;
+  const hasRealSize = Boolean(
+    activeScreen &&
+      ((activeScreen.scaleSource && activeScreen.scaleSource !== "none") ||
+        (activeScreen.physicalSpec?.widthMm && activeScreen.scaleBadge))
+  );
+  const currentWorkflowStep: EditorWorkflowStep = !background
+    ? 1
+    : screens.length === 0
+    ? 2
+    : !hasRealSize
+    ? 3
+    : 4;
+
+  const handleWorkflowStepAction = (step: EditorWorkflowStep) => {
+    if (step === 1) {
+      photoQuickInputRef.current?.click();
+    } else if (step === 2) {
+      addLedScreen("flat");
+    } else if (step === 3) {
+      setRequestedActionNonce({ action: "scale", nonce: Date.now() });
+    } else {
+      setRequestedActionNonce({ action: "share", nonce: Date.now() });
+    }
+  };
+
   return (
     <div className="editor-theme dark flex flex-col h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--text)] font-sans text-[14px]">
-      {/* Top Navigation Bar */}
-      <header className="min-h-[52px] border-b border-[var(--edge)] bg-[var(--panel)] px-4 flex items-center justify-between z-20">
-        <div className="flex items-center gap-3">
+      <input
+        ref={photoQuickInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleBackgroundUpload(file);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Mobile Viewport Gate (< 768px) */}
+      <div className="flex md:hidden flex-1 flex-col items-center justify-center p-6 text-center space-y-4 bg-[var(--bg)]">
+        <h1 className="text-[20px] font-semibold text-[var(--text)]">LEDVIEW</h1>
+        <p className="text-[15px] leading-relaxed text-[var(--text)] max-w-sm">
+          Open on a laptop to build mockups. Shared links and proposals work on phones.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/"
+            className="min-h-[42px] px-4 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[14px] font-semibold inline-flex items-center"
+          >
+            Back to overview
+          </Link>
+        </div>
+      </div>
+
+      {/* Top Navigation Bar (Desktop / Laptop) */}
+      <header className="hidden md:flex flex-wrap min-h-[54px] border-b border-[var(--edge)] bg-[var(--panel)] px-3 py-1 items-center justify-between gap-1.5 z-20">
+        <div className="flex items-center gap-2">
           <Link
             href="/"
             className="min-h-[40px] px-2 flex items-center gap-1.5 text-[var(--text-2)] hover:text-[var(--text)] transition-colors duration-150 text-[13px] font-medium rounded-[6px]"
@@ -341,6 +358,16 @@ export default function EditorPage() {
           </div>
         </div>
 
+        {/* 4-Step Guided Top Workflow Bar */}
+        <StepGuideBar
+          currentStep={currentWorkflowStep}
+          hasBackground={Boolean(background)}
+          hasScreen={screens.length > 0}
+          hasRealSize={hasRealSize}
+          onPrimaryAction={handleWorkflowStepAction}
+          onSelectStep={handleWorkflowStepAction}
+        />
+
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -349,7 +376,8 @@ export default function EditorPage() {
             title="Watch 90-second walkthrough"
           >
             <PlayCircle className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
-            <span>90s Demo</span>
+            <span className="hidden xl:inline">90s Demo</span>
+            <span className="xl:hidden">Demo</span>
           </button>
 
           <button
@@ -436,7 +464,7 @@ export default function EditorPage() {
       </header>
 
       {/* Main Studio Workspace: 3-Panel Layout */}
-      <main className="flex-1 flex overflow-hidden relative">
+      <main className="hidden md:flex flex-1 overflow-hidden relative">
         <LeftSidebar
           screens={screens}
           selectedId={selectedId}
@@ -514,12 +542,7 @@ export default function EditorPage() {
           isLensCalibMode={isLensCalibMode}
           onToggleLensCalibMode={() => setIsLensCalibMode((v) => !v)}
           lensStatusNote={lensStatusNote}
-          onChecklistAction={(action) => {
-            if (action === "scale") updateChecklist({ scaled: true });
-            if (action === "product") updateChecklist({ product: true });
-            if (action === "grid") updateChecklist({ grid: true });
-            if (action === "share") updateChecklist({ shared: true });
-          }}
+          requestedActionNonce={requestedActionNonce}
         />
       </main>
 
