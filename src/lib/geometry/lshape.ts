@@ -4,7 +4,7 @@ import { interpolateQuad } from "./quad";
 
 /**
  * Generates a DeformableMesh for an L-Shape / Corner-Wrap screen.
- * Seamlessly subdivides content across Left Facet (panel A) and Right Facet (panel B).
+ * Continuously subdivides content across Left Facet (panel A) and Right Facet (panel B).
  */
 export function generateLShapeMesh(
   points: LShapeCornerPoints,

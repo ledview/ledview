@@ -305,9 +305,10 @@ async function run() {
     await page.waitForSelector(".konvajs-content canvas", { timeout: 15000 });
     await page.waitForTimeout(400);
 
-    // Add a Curved Arc screen now that the 4K backdrop is active so it spans 35% of 3840x2160
-    await page.getByRole("button", { name: /Curved Arc/i }).click();
-    await page.waitForSelector("text=Upload Artwork / Video onto Screen", { timeout: 10000 });
+    // Add a Curved wall screen now that the 4K backdrop is active so it spans 35% of 3840x2160
+    await page.getByRole("button", { name: /Curved wall/i }).click();
+    await page.getByTestId("tab-look").click();
+    await page.waitForSelector("text=Screen content", { timeout: 10000 });
 
     const stageRect = await page.evaluate(() => {
       const el = document.querySelector(".konvajs-content");
@@ -319,8 +320,14 @@ async function run() {
     // Upload 4K animated MP4 to LED Screen Content input
     console.log(`[perf] Uploading 4K 60fps MP4 (${Math.round(mediaGen.mp4Bytes / 1024)} KB)...`);
     await page.locator("input[accept*='video/mp4']").last().setInputFiles(mp44kPath);
-    await page.waitForSelector("text=Motion Backdrop", { timeout: 15000 });
-    console.log("[perf] Motion Backdrop active! Measuring FPS...");
+    await page.waitForFunction(
+      () => {
+        const p = window.__ledviewPerf;
+        return Boolean(p && p.activeVideoCount > 0 && p.videoW >= 1920);
+      },
+      { timeout: 15000 }
+    );
+    console.log("[perf] 4K Video content active! Measuring FPS...");
     await page.waitForTimeout(400);
 
     // Instrument PerformanceObserver + drag timing right after 4K media loaded

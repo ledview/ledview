@@ -83,6 +83,7 @@ describe("Phase 5 Signature Exports & Determinism", () => {
     const svg2 = buildElevationSvg(drawOpts);
     expect(svg1).toBe(svg2);
     expect(svg1).toContain("<svg");
+    expect(svg1).toContain("Photo accuracy: Good");
     expect(svg1).toContain("7680 mm width");
     expect(svg1).toContain("2880 mm height");
     expect(svg1).toContain(">24</text>");
@@ -91,6 +92,7 @@ describe("Phase 5 Signature Exports & Determinism", () => {
     const dxf2 = buildElevationDxf(drawOpts);
     expect(dxf1).toBe(dxf2);
     expect(dxf1).toContain("SECTION");
+    expect(dxf1).toContain("Photo accuracy: Good");
     expect(dxf1).toContain("ENTITIES");
     expect(dxf1).toContain("LINE");
     expect(dxf1).toContain("CABINETS");
@@ -99,6 +101,7 @@ describe("Phase 5 Signature Exports & Determinism", () => {
 
   it("builds valid and deterministic Procurement XLSX and CSV BOM workbooks", async () => {
     const csv = buildProcurementCsv(TEST_SHEET, "Facade Screen", "Photo accuracy: Good");
+    expect(csv).toContain("Photo accuracy: Good");
     expect(csv).toContain("spare_cabinets");
     expect(csv).toContain("Assumed");
     expect(csv).toContain("Total Incl. Tax");
@@ -121,6 +124,9 @@ describe("Phase 5 Signature Exports & Determinism", () => {
 
     const wb = XLSX.read(x1, { type: "array" });
     expect(wb.SheetNames).toContain("Overview");
+    expect(JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets["Overview"]))).toContain(
+      "Photo accuracy: Good"
+    );
     expect(wb.SheetNames).toContain("BOM & Spares");
     expect(wb.SheetNames).toContain("Power Circuits");
     expect(wb.SheetNames).toContain("Data Routing");
@@ -152,6 +158,7 @@ describe("Phase 5 Signature Exports & Determinism", () => {
     expect(files).toContain("before-after-comparison.png");
 
     const brief = await parsed.files["DESIGNER_BRIEF.txt"].async("text");
+    expect(brief).toContain("Photo accuracy: Good");
     expect(brief).toContain("1920 px");
     expect(brief).toContain("720 px");
     expect(buildDesignerBriefText(TEST_SHEET, "Facade Screen", "Good")).toContain("30 fps or 60 fps");

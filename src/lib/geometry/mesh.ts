@@ -45,7 +45,7 @@ export function renderAffineTriangle(
   const iw = (image as HTMLImageElement).naturalWidth || (image as HTMLCanvasElement).width || 0;
   ctx.drawImage(image, 0, 0);
   if (iw > 0 && (u0 > iw || u1 > iw || u2 > iw)) {
-    // Seamless wrap tile across cylindrical U > 1.0 boundary
+    // Continuous wrap tile across cylindrical U > 1.0 boundary
     ctx.drawImage(image, iw, 0);
   }
   ctx.restore();

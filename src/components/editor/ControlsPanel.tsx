@@ -47,7 +47,7 @@ import {
   Ruler,
   Minus,
   Lock,
-  Unlock,
+  LockOpen,
   Copy,
   Check,
   CheckCircle2,
@@ -977,13 +977,13 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   type="button"
                   onClick={() => setIsAspectRatioLocked(!isAspectRatioLocked)}
                   className="min-h-[44px] min-w-[42px] rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
-                  title={isAspectRatioLocked ? "Aspect ratio locked" : "Aspect ratio unlocked"}
-                  aria-label="Lock or unlock width-to-height ratio"
+                  title={isAspectRatioLocked ? "Aspect ratio locked" : "Aspect ratio free"}
+                  aria-label="Toggle width-to-height aspect lock"
                 >
                   {isAspectRatioLocked ? (
                     <Lock className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
                   ) : (
-                    <Unlock className="size-4" strokeWidth={1.5} />
+                    <LockOpen className="size-4" strokeWidth={1.5} />
                   )}
                 </button>
 
