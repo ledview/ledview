@@ -184,6 +184,8 @@ export function WallElevationSvg({
       height="540"
       viewBox="0 0 880 540"
       fill="none"
+      fontFamily="sans-serif"
+      style={{ aspectRatio: "880 / 540" }}
       className={`w-full h-auto block ${className}`}
       data-testid={svgTestId}
       data-cols={cols}
@@ -251,10 +253,10 @@ export function WallElevationSvg({
       <rect x="12" y="12" width="856" height="516" stroke={colors.frame} strokeWidth="1.2" fill="none" />
 
       {/* Header strip inside sheet */}
-      <text x="26" y="34" fill={colors.muted} fontSize="13" fontFamily="system-ui, sans-serif" fontWeight="600">
+      <text x="26" y="34" fill={colors.muted} fontSize="13" fontWeight="600">
         {`ELEVATION VIEW · ${shapeNameMap[shape].toUpperCase()} · LAYER: ${layer.toUpperCase()}`}
       </text>
-      <text x="854" y="34" textAnchor="end" fill={colors.accentText} fontSize="13" fontFamily="system-ui, sans-serif" fontWeight="600">
+      <text x="854" y="34" textAnchor="end" fill={colors.accentText} fontSize="13" fontWeight="600">
         {`${cols}×${rows} (${size.cabinetCount} CABINETS) · ${pixels.resolutionW.toLocaleString("en-US")}×${pixels.resolutionH.toLocaleString("en-US")} PX`}
       </text>
       <line x1="12" y1="42" x2="868" y2="42" stroke={colors.wallHatch} strokeWidth="1" />
@@ -273,7 +275,7 @@ export function WallElevationSvg({
             strokeDasharray="6 4"
           />
           <line x1={Math.max(24, wallX - 28)} y1={datumY} x2={Math.min(856, wallX + wallW + 28)} y2={datumY} stroke={colors.ink} strokeWidth="1.1" />
-          <text x={Math.max(28, wallX - 24)} y={datumY - 5} fill={colors.muted} fontSize="10" fontFamily="system-ui, sans-serif">
+          <text x={Math.max(28, wallX - 24)} y={datumY - 5} fill={colors.muted} fontSize="10">
             DATUM EL ±0.000
           </text>
         </g>
@@ -285,7 +287,7 @@ export function WallElevationSvg({
           <rect x="0" y="0" width="96" height="52" fill={colors.screenBg} stroke={colors.wallHatch} strokeWidth="1" rx="3" />
           <path d="M12 22 Q48 40 84 22" stroke={colors.accent} strokeWidth="1.8" fill="none" />
           <line x1="12" y1="22" x2="84" y2="22" stroke={colors.seam} strokeWidth="0.9" strokeDasharray="3 2" />
-          <text x="48" y="45" textAnchor="middle" fill={colors.muted} fontSize="8.5" fontFamily="system-ui, sans-serif">
+          <text x="48" y="45" textAnchor="middle" fill={colors.muted} fontSize="8.5">
             PLAN · CONCAVE ARC
           </text>
         </g>
@@ -295,7 +297,7 @@ export function WallElevationSvg({
           <rect x="0" y="0" width="96" height="52" fill={colors.screenBg} stroke={colors.wallHatch} strokeWidth="1" rx="3" />
           <circle cx="48" cy="21" r="13" fill="none" stroke={colors.accent} strokeWidth="1.8" />
           <line x1="35" y1="21" x2="61" y2="21" stroke={colors.muted} strokeWidth="0.8" strokeDasharray="2 2" />
-          <text x="48" y="45" textAnchor="middle" fill={colors.muted} fontSize="8.5" fontFamily="system-ui, sans-serif">
+          <text x="48" y="45" textAnchor="middle" fill={colors.muted} fontSize="8.5">
             PLAN · Ø CYLINDER
           </text>
         </g>
@@ -321,8 +323,8 @@ export function WallElevationSvg({
                   textAnchor="middle"
                   fill={CIRCUIT_SWATCHES[patIdx].stroke}
                   fontSize={Math.min(11, Math.max(8, cellH * 0.32))}
-                  fontFamily="system-ui, sans-serif"
-                  fontWeight="700"
+                 
+                  fontWeight="600"
                 >
                   {`C${assign.circuitIndex + 1}·${assign.phase}`}
                 </text>
@@ -333,28 +335,32 @@ export function WallElevationSvg({
 
       {/* Cabinet Grid Seams */}
       <g>
-        {Array.from({ length: cols + 1 }).map((_, c) => (
-          <line
-            key={`v-${c}`}
-            x1={x0 + c * cellW}
-            y1={y0}
-            x2={x0 + c * cellW}
-            y2={y0 + drawnH}
-            stroke={c === 0 || c === cols ? colors.frame : colors.seam}
-            strokeWidth={c === 0 || c === cols ? 1.5 : 0.75}
+        {cols > 1 || rows > 1 ? (
+          <path
+            d={[
+              ...Array.from({ length: Math.max(0, cols - 1) }, (_, i) => {
+                const vx = (x0 + (i + 1) * cellW).toFixed(2);
+                return `M${vx} ${y0.toFixed(2)}V${(y0 + drawnH).toFixed(2)}`;
+              }),
+              ...Array.from({ length: Math.max(0, rows - 1) }, (_, i) => {
+                const hy = (y0 + (i + 1) * cellH).toFixed(2);
+                return `M${x0.toFixed(2)} ${hy}H${(x0 + drawnW).toFixed(2)}`;
+              }),
+            ].join("")}
+            stroke={colors.seam}
+            strokeWidth={0.75}
+            fill="none"
           />
-        ))}
-        {Array.from({ length: rows + 1 }).map((_, r) => (
-          <line
-            key={`h-${r}`}
-            x1={x0}
-            y1={y0 + r * cellH}
-            x2={x0 + drawnW}
-            y2={y0 + r * cellH}
-            stroke={r === 0 || r === rows ? colors.frame : colors.seam}
-            strokeWidth={r === 0 || r === rows ? 1.5 : 0.75}
-          />
-        ))}
+        ) : null}
+        <rect
+          x={x0}
+          y={y0}
+          width={drawnW}
+          height={drawnH}
+          stroke={colors.frame}
+          strokeWidth={1.5}
+          fill="none"
+        />
 
         {/* Corner spine callout when L-shape */}
         {shape === "l-shape" && cols >= 2 && (
@@ -373,7 +379,7 @@ export function WallElevationSvg({
               textAnchor="middle"
               fill={colors.accentText}
               fontSize="9.5"
-              fontFamily="system-ui, sans-serif"
+             
               fontWeight="600"
             >
               90° SPINE
@@ -383,21 +389,13 @@ export function WallElevationSvg({
 
         {/* Size layer cabinet index labels when cells are roomy enough */}
         {layer === "size" && cols <= 16 && rows <= 10 && cellW >= 34 && cellH >= 24 && (
-          <g>
-            {Array.from({ length: cols }).map((_, c) => (
-              <text
-                key={`cl-${c}`}
-                x={x0 + (c + 0.5) * cellW}
-                y={y0 + 13}
-                textAnchor="middle"
-                fill={colors.muted}
-                fontSize="8.5"
-                fontFamily="system-ui, sans-serif"
-              >
+          <text y={y0 + 13} textAnchor="middle" fill={colors.muted} fontSize="8.5">
+            {Array.from({ length: cols }, (_, c) => (
+              <tspan key={`cl-${c}`} x={x0 + (c + 0.5) * cellW}>
                 {c + 1}
-              </text>
+              </tspan>
             ))}
-          </g>
+          </text>
         )}
       </g>
 
@@ -436,8 +434,8 @@ export function WallElevationSvg({
                   textAnchor="middle"
                   fill="#FFFFFF"
                   fontSize="9"
-                  fontFamily="system-ui, sans-serif"
-                  fontWeight="700"
+                 
+                  fontWeight="600"
                 >
                   {`P${chain.portIndex + 1}`}
                 </text>
@@ -458,7 +456,7 @@ export function WallElevationSvg({
         <polygon points={`${x0},${y0 - 20} ${x0 + 8},${y0 - 23.5} ${x0 + 8},${y0 - 16.5}`} fill={colors.accent} />
         <polygon points={`${x0 + drawnW},${y0 - 20} ${x0 + drawnW - 8},${y0 - 23.5} ${x0 + drawnW - 8},${y0 - 16.5}`} fill={colors.accent} />
         <rect x={centerX - 76} y={y0 - 32} width="152" height="20" fill={colors.bg} />
-        <text x={centerX} y={y0 - 17} textAnchor="middle" fill={colors.ink} fontSize="14" fontFamily="system-ui, sans-serif" fontWeight="700">
+        <text x={centerX} y={y0 - 17} textAnchor="middle" fill={colors.ink} fontSize="14" fontWeight="600">
           {widthLabel}
         </text>
       </g>
@@ -471,7 +469,7 @@ export function WallElevationSvg({
         <polygon points={`${x0 + drawnW + 24},${y0} ${x0 + drawnW + 20.5},${y0 + 8} ${x0 + drawnW + 27.5},${y0 + 8}`} fill={colors.accent} />
         <polygon points={`${x0 + drawnW + 24},${y0 + drawnH} ${x0 + drawnW + 20.5},${y0 + drawnH - 8} ${x0 + drawnW + 27.5},${y0 + drawnH - 8}`} fill={colors.accent} />
         <rect x={x0 + drawnW + 31} y={centerY - 12} width="96" height="20" fill={colors.bg} />
-        <text x={x0 + drawnW + 34} y={centerY + 3} fill={colors.ink} fontSize="13.5" fontFamily="system-ui, sans-serif" fontWeight="700">
+        <text x={x0 + drawnW + 34} y={centerY + 3} fill={colors.ink} fontSize="13.5" fontWeight="600">
           {heightLabel}
         </text>
       </g>
@@ -479,24 +477,24 @@ export function WallElevationSvg({
       {/* Layer Legend / Engineering Callout Strip above Title Block */}
       <g>
         {layer === "size" && (
-          <text x="26" y="458" fill={colors.muted} fontSize="12.5" fontFamily="system-ui, sans-serif">
+          <text x="26" y="458" fill={colors.muted} fontSize="12.5">
             {`Cabinet: ${product.cabinetMm.w} × ${product.cabinetMm.h} mm · Pitch ${product.pitchMm} mm · Aspect ${size.aspectFraction} · Area ${size.areaM2.toFixed(2)} m²`}
           </text>
         )}
         {layer === "power" && (
-          <text x="26" y="458" fill={colors.muted} fontSize="12.5" fontFamily="system-ui, sans-serif">
+          <text x="26" y="458" fill={colors.muted} fontSize="12.5">
             {`Power: Max ${power.maxKw.toFixed(2)} kW / Typ ${power.typicalKw.toFixed(2)} kW · ${powerMap.physicalCircuitsCount} circuits (${power.mainsVoltage}V ${power.circuitAmps}A) · 3-phase R ${Math.round(powerMap.threePhase.phaseLoadsWatts.R)}W / Y ${Math.round(powerMap.threePhase.phaseLoadsWatts.Y)}W / B ${Math.round(powerMap.threePhase.phaseLoadsWatts.B)}W`}
           </text>
         )}
         {layer === "data" && (
-          <text x="26" y="458" fill={colors.muted} fontSize="12.5" fontFamily="system-ui, sans-serif">
+          <text x="26" y="458" fill={colors.muted} fontSize="12.5">
             {`Data: ${dataMap.physicalPortCount} active ports · Controller: ${data.controllersCount}× ${data.controller.name} (${Math.min(
               100,
               Math.round((pixels.totalPixels / Math.max(1, data.controllersCount * data.controller.maxPixels)) * 100)
             )}% cap · ${pixels.totalPixels.toLocaleString("en-US")} px)`}
           </text>
         )}
-        <text x="854" y="458" textAnchor="end" fill={colors.muted} fontSize="12" fontFamily="system-ui, sans-serif">
+        <text x="854" y="458" textAnchor="end" fill={colors.muted} fontSize="12">
           {`Net ${(buildSheet.weight.netKg).toFixed(0)} kg · Total ${(buildSheet.weight.totalKg).toFixed(0)} kg`}
         </text>
       </g>
@@ -504,52 +502,23 @@ export function WallElevationSvg({
       {/* Bottom Engineering Title Block */}
       <g>
         <rect x="12" y="476" width="856" height="52" fill={colors.titleBg} stroke={colors.frame} strokeWidth="1.2" />
-        <line x1="128" y1="476" x2="128" y2="528" stroke={colors.frame} strokeWidth="1" />
-        <line x1="278" y1="476" x2="278" y2="528" stroke={colors.frame} strokeWidth="1" />
-        <line x1="398" y1="476" x2="398" y2="528" stroke={colors.frame} strokeWidth="1" />
-        <line x1="478" y1="476" x2="478" y2="528" stroke={colors.frame} strokeWidth="1" />
-        <line x1="756" y1="476" x2="756" y2="528" stroke={colors.frame} strokeWidth="1" />
+        <path d="M128 476V528M278 476V528M398 476V528M478 476V528M756 476V528" stroke={colors.frame} strokeWidth="1" fill="none" />
 
-        <text x="26" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          SYSTEM
+        <text y="497" fill={colors.muted} fontSize="9.5">
+          <tspan x="26">SYSTEM</tspan>
+          <tspan x="142">DRAWING NO.</tspan>
+          <tspan x="292">SCALE</tspan>
+          <tspan x="412">REV</tspan>
+          <tspan x="492">CABINET PRODUCT</tspan>
+          <tspan x="770">YEAR</tspan>
         </text>
-        <text x="26" y="515" fill={colors.ink} fontSize="12" fontFamily="system-ui, sans-serif" fontWeight="700">
-          LEDVIEW
-        </text>
-
-        <text x="142" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          DRAWING NO.
-        </text>
-        <text x="142" y="515" fill={colors.ink} fontSize="12" fontFamily="system-ui, sans-serif" fontWeight="600">
-          {drawingCode}
-        </text>
-
-        <text x="292" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          SCALE
-        </text>
-        <text x="292" y="515" fill={colors.ink} fontSize="12" fontFamily="system-ui, sans-serif" fontWeight="600">
-          {`1:${scaleDenom}`}
-        </text>
-
-        <text x="412" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          REV
-        </text>
-        <text x="412" y="515" fill={colors.ink} fontSize="12" fontFamily="system-ui, sans-serif" fontWeight="600">
-          {revision}
-        </text>
-
-        <text x="492" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          CABINET PRODUCT
-        </text>
-        <text x="492" y="515" fill={colors.ink} fontSize="11.5" fontFamily="system-ui, sans-serif" fontWeight="600">
-          {product.name.slice(0, 32)}
-        </text>
-
-        <text x="770" y="497" fill={colors.muted} fontSize="9.5" fontFamily="system-ui, sans-serif">
-          YEAR
-        </text>
-        <text x="770" y="515" fill={colors.ink} fontSize="12" fontFamily="system-ui, sans-serif" fontWeight="600">
-          {yearLabel}
+        <text y="515" fill={colors.ink} fontSize="12" fontWeight="600">
+          <tspan x="26">LEDVIEW</tspan>
+          <tspan x="142">{drawingCode}</tspan>
+          <tspan x="292">{`1:${scaleDenom}`}</tspan>
+          <tspan x="412">{revision}</tspan>
+          <tspan x="492">{product.name.slice(0, 32)}</tspan>
+          <tspan x="770">{yearLabel}</tspan>
         </text>
       </g>
     </svg>

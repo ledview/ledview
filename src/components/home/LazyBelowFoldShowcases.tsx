@@ -2,6 +2,17 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import type { ScreenShapeType } from "@/types/editor";
+
+const HowItWorksDiagram = dynamic(
+  () => import("@/components/drawings/HowItWorksDiagrams").then((m) => m.HowItWorksDiagram),
+  { ssr: false }
+);
+
+const ShapeDiagramSvg = dynamic(
+  () => import("@/components/drawings/ShapeDiagramSvg").then((m) => m.ShapeDiagramSvg),
+  { ssr: false }
+);
 
 const InteractiveWallShowcase = dynamic(
   () => import("@/components/home/InteractiveWallShowcase").then((m) => m.InteractiveWallShowcase),
@@ -27,6 +38,23 @@ const DocumentPreviewTabs = dynamic(
   }
 );
 
+const globalTriggers = new Set<() => void>();
+let globalListenersBound = false;
+
+function ensureGlobalTriggerListeners() {
+  if (globalListenersBound || typeof window === "undefined") return;
+  globalListenersBound = true;
+  const fireAll = () => {
+    for (const cb of Array.from(globalTriggers)) {
+      cb();
+    }
+    globalTriggers.clear();
+  };
+  window.addEventListener("scroll", fireAll, { passive: true, once: true });
+  window.addEventListener("hashchange", fireAll, { once: true });
+  window.addEventListener("pointerdown", fireAll, { passive: true, once: true });
+}
+
 function useMountWhenNeeded(): {
   ref: React.RefObject<HTMLDivElement | null>;
   active: boolean;
@@ -37,6 +65,8 @@ function useMountWhenNeeded(): {
   useEffect(() => {
     if (active) return;
     const trigger = () => setActive(true);
+    globalTriggers.add(trigger);
+    ensureGlobalTriggerListeners();
 
     const el = ref.current;
     let obs: IntersectionObserver | null = null;
@@ -47,21 +77,14 @@ function useMountWhenNeeded(): {
             trigger();
           }
         },
-        { rootMargin: "500px" }
+        { rootMargin: "0px" }
       );
       obs.observe(el);
     }
 
-    const onEvent = () => trigger();
-    window.addEventListener("scroll", onEvent, { passive: true, once: true });
-    window.addEventListener("hashchange", onEvent, { once: true });
-    window.addEventListener("pointerdown", onEvent, { passive: true, once: true });
-
     return () => {
+      globalTriggers.delete(trigger);
       obs?.disconnect();
-      window.removeEventListener("scroll", onEvent);
-      window.removeEventListener("hashchange", onEvent);
-      window.removeEventListener("pointerdown", onEvent);
     };
   }, [active]);
 
@@ -84,6 +107,24 @@ export function LazyInteractiveWallSlot() {
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+export function LazyHowItWorksStepSvg({ step }: { step: 1 | 2 | 3 }) {
+  const { ref, active } = useMountWhenNeeded();
+  return (
+    <div ref={ref} className="aspect-[320/176] w-full bg-[#F5F2EC] rounded-[4px] overflow-hidden">
+      {active ? <HowItWorksDiagram step={step} /> : null}
+    </div>
+  );
+}
+
+export function LazyShapeDiagramSvg({ shape }: { shape: ScreenShapeType }) {
+  const { ref, active } = useMountWhenNeeded();
+  return (
+    <div ref={ref} className="aspect-[240/148] w-full bg-[#F5F2EC] rounded-[4px] overflow-hidden">
+      {active ? <ShapeDiagramSvg shape={shape} variant="light" /> : null}
     </div>
   );
 }

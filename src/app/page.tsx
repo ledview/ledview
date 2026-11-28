@@ -2,18 +2,22 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { WaitlistForm } from "@/components/home/WaitlistForm";
 import { HeroElevationShowcase, type HeroPresetData } from "@/components/home/HeroElevationShowcase";
+import { WallElevationSvg } from "@/components/drawings/WallElevationSvg";
 import {
   LazyDocumentPreviewSlot,
+  LazyHowItWorksStepSvg,
   LazyInteractiveWallSlot,
+  LazyShapeDiagramSvg,
 } from "@/components/home/LazyBelowFoldShowcases";
-import { HowItWorksDiagram } from "@/components/drawings/HowItWorksDiagrams";
-import { ShapeDiagramSvg } from "@/components/drawings/ShapeDiagramSvg";
 import { computeBuild } from "@/lib/hardware/build";
 import { DEFAULT_CATALOG } from "@/lib/hardware/catalog";
 import { PLANS, type PlanDefinition } from "@/config/plans";
 
-function buildHeroPresets(): HeroPresetData[] {
-  const configs = [
+function buildHeroConfig(): {
+  presets: HeroPresetData[];
+  initialBuildSheet: ReturnType<typeof computeBuild>;
+} {
+  const specs = [
     {
       id: "facade",
       label: "Facade 7.7×2.9 m",
@@ -59,20 +63,22 @@ function buildHeroPresets(): HeroPresetData[] {
       modelQuery: "corner_90",
     },
   ];
-  return configs.map((c) => ({
-    id: c.id,
-    label: c.label,
-    shape: c.shape,
-    drawingCode: c.drawingCode,
-    modelQuery: c.modelQuery,
-    buildSheet: computeBuild({
+  let initialBuildSheet!: ReturnType<typeof computeBuild>;
+  const presets: HeroPresetData[] = specs.map((c, idx) => {
+    const bs = computeBuild({
       product: DEFAULT_CATALOG.find((p) => p.id === c.productId) ?? DEFAULT_CATALOG[0],
       targetWidthMm: c.widthMm,
       targetHeightMm: c.heightMm,
       lightingEnv: c.lightingEnv,
       shape: c.shape,
-    }),
-  }));
+    });
+    if (idx === 0) initialBuildSheet = bs;
+    return {
+      ...c,
+      summaryText: `${bs.product.name} · ${bs.size.cols}×${bs.size.rows} cab (${bs.size.cabinetCount}) · Max ${bs.power.maxKw.toFixed(1)} kW`,
+    };
+  });
+  return { presets, initialBuildSheet };
 }
 
 export const metadata: Metadata = {
@@ -184,8 +190,13 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
 ];
 
+const BELOW_FOLD_BLOCK_STYLE = {
+  contentVisibility: "auto",
+  containIntrinsicSize: "0 420px",
+} as const;
+
 export default function LandingPage() {
-  const heroPresets = buildHeroPresets();
+  const { presets: heroPresets, initialBuildSheet } = buildHeroConfig();
   return (
     <div className="min-h-screen bg-[#F5F2EC] text-[#16171A] font-sans text-[17px] leading-[1.55]">
       {/* 1. Navigation */}
@@ -278,7 +289,18 @@ export default function LandingPage() {
             </div>
 
             <div className="min-w-0 w-full" style={{ contain: "layout style" }}>
-              <HeroElevationShowcase presets={heroPresets} />
+              <HeroElevationShowcase
+                presets={heroPresets}
+                initialElevation={
+                  <WallElevationSvg
+                    buildSheet={initialBuildSheet}
+                    shape={heroPresets[0].shape}
+                    layer="size"
+                    drawingCode={heroPresets[0].drawingCode}
+                    svgTestId="hero-wall-elevation"
+                  />
+                }
+              />
             </div>
           </div>
         </section>
@@ -289,7 +311,7 @@ export default function LandingPage() {
             <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-8">
               Three things that cost you the order
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <article className="bg-[#FFFFFF] border border-[#DEDAD0] rounded-[6px] p-6 space-y-2">
                 <h3 className="text-[19px] font-semibold text-[#16171A]">
                   1. Waiting days for a concept mockup
@@ -332,7 +354,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {[
                 {
                   step: 1 as const,
@@ -355,7 +377,7 @@ export default function LandingPage() {
                   className="border border-[#DEDAD0] bg-[#F5F2EC] rounded-[6px] overflow-hidden flex flex-col"
                 >
                   <div className="p-3 bg-[#FFFFFF] border-b border-[#DEDAD0]">
-                    <HowItWorksDiagram step={s.step} />
+                    <LazyHowItWorksStepSvg step={s.step} />
                   </div>
                   <div className="p-5 space-y-1.5">
                     <h3 className="text-[17px] font-semibold text-[#16171A]">{s.title}</h3>
@@ -379,7 +401,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {MODEL_CARDS.map((card) => (
                 <div
                   key={card.shape}
@@ -387,7 +409,7 @@ export default function LandingPage() {
                 >
                   <div>
                     <div className="p-2.5 border-b border-[#DEDAD0] bg-[#F5F2EC]">
-                      <ShapeDiagramSvg shape={card.shape} variant="light" />
+                      <LazyShapeDiagramSvg shape={card.shape} />
                     </div>
                     <div className="p-4 space-y-1.5">
                       <h3 className="text-[16px] font-semibold text-[#16171A]">{card.name}</h3>
@@ -421,7 +443,9 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <LazyInteractiveWallSlot />
+            <div style={BELOW_FOLD_BLOCK_STYLE}>
+              <LazyInteractiveWallSlot />
+            </div>
           </div>
         </section>
 
@@ -437,7 +461,9 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <LazyDocumentPreviewSlot />
+            <div style={BELOW_FOLD_BLOCK_STYLE}>
+              <LazyDocumentPreviewSlot />
+            </div>
           </div>
         </section>
 
@@ -453,7 +479,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#F5F2EC]">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#F5F2EC]">
               <table className="w-full text-left border-collapse text-[15px]">
                 <thead>
                   <tr className="border-b border-[#DEDAD0] bg-[#FFFFFF]">
@@ -558,7 +584,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4">
               {(Object.values(PLANS) as PlanDefinition[]).map((plan) => (
                 <div
                   key={plan.id}
@@ -593,7 +619,7 @@ export default function LandingPage() {
             <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-8">
               Frequently asked questions
             </h2>
-            <div className="divide-y divide-[#DEDAD0] border-y border-[#DEDAD0] bg-[#FFFFFF]">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="divide-y divide-[#DEDAD0] border-y border-[#DEDAD0] bg-[#FFFFFF]">
               {FAQ_ITEMS.map((item) => (
                 <details key={item.q} className="group p-5">
                   <summary className="list-none flex items-center justify-between gap-4 cursor-pointer font-semibold text-[17px] text-[#16171A]">

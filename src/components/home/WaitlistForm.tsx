@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, AlertCircle } from "lucide-react";
 
 export function WaitlistForm() {
   const [email, setEmail] = useState("");
@@ -63,13 +62,19 @@ export function WaitlistForm() {
       </div>
       {status === "done" && (
         <p className="inline-flex items-center gap-1.5 text-[14px] text-[#1F7A52] font-medium">
-          <Check className="w-4 h-4" strokeWidth={1.5} />
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           {message}
         </p>
       )}
       {status === "error" && (
         <p className="inline-flex items-center gap-1.5 text-[14px] text-[#B42318] font-medium">
-          <AlertCircle className="w-4 h-4" strokeWidth={1.5} />
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
           {message}
         </p>
       )}
