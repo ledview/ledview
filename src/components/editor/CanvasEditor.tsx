@@ -6,6 +6,8 @@ import type Konva from "konva";
 import type { MediaAsset, LedScreenConfig, AnyCornerKey, Point, TransformMode, VanishingLinesData } from "@/types/editor";
 import { PhotoLayer } from "@/components/editor/PhotoLayer";
 import { LedScreen } from "@/components/editor/LedScreen";
+import { HowItWorksDiagram } from "@/components/drawings/HowItWorksDiagrams";
+import { ShapeDiagramSvg } from "@/components/drawings/ShapeDiagramSvg";
 import { calculateContainedDimensions, getGeometryBounds } from "@/lib/perspective";
 import { WebGL2SceneRenderer } from "@/lib/render/webgl/renderer";
 import { isWebGL2Active } from "@/lib/render/webgl/detect";
@@ -47,7 +49,6 @@ interface CanvasEditorProps {
   onSetTransformMode?: (mode: TransformMode) => void;
   hasActiveVideo?: boolean;
   isUploading: boolean;
-  onLoadSamplePhoto?: (url: string, name: string) => Promise<boolean>;
   isReferenceScaleMode?: boolean;
   onReferenceScaleComplete?: (p1: Point, p2: Point) => void;
   onCancelReferenceScale?: () => void;
@@ -76,7 +77,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onSetTransformMode,
   hasActiveVideo = false,
   isUploading,
-  onLoadSamplePhoto,
   isReferenceScaleMode = false,
   onReferenceScaleComplete,
   onCancelReferenceScale,
@@ -674,116 +674,88 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </div>
         )}
 
-      {/* No Background Upload Placeholder: 3-step card + Sample Photo */}
+      {/* No Background Upload Placeholder: Hatched drawing-sheet drop zone + step & shape diagrams */}
       {!photo && (
-        <div className="flex flex-col items-center justify-center p-6 max-w-lg w-full text-center">
-          <div className="w-full rounded-[6px] border border-[var(--edge)] bg-[var(--panel)]/90 p-6">
-            <div className="size-12 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] flex items-center justify-center mb-3 text-[var(--accent)] mx-auto">
-              <UploadCloud className="size-6" />
+        <div className="flex flex-col items-center justify-center p-5 max-w-3xl w-full text-center overflow-y-auto max-h-full">
+          <div className="w-full rounded-[6px] border-2 border-dashed border-[var(--edge)] bg-[var(--panel)] p-6 space-y-5">
+            <div className="flex flex-col items-center">
+              <div className="size-11 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] flex items-center justify-center mb-3 text-[var(--accent)]">
+                <UploadCloud className="size-5" />
+              </div>
+              <h3 className="text-[16px] font-semibold text-[var(--text)] mb-1 font-sans">
+                Drop the site photo here, or choose a file
+              </h3>
+              <p className="text-[13px] text-[var(--text-2)] max-w-lg">
+                Upload your customer&apos;s site photo (JPG, PNG, WebP) or video clip to place a true-to-scale LED wall on their building.
+              </p>
             </div>
 
-            <h3 className="text-[16px] font-semibold text-[var(--text)] mb-1 font-sans">
-              Start by adding a photo of the site
-            </h3>
-            <p className="text-[13px] text-[var(--text-2)] mb-4">
-              Upload your customer&apos;s building photo or click one of the three sample photos below.
-            </p>
+            {/* Primary Upload CTA */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                data-testid="upload-photo-btn"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[42px] px-5 rounded-[6px] bg-[var(--accent)] hover:opacity-90 text-[var(--accent-ink)] text-[13px] font-sans font-semibold transition-colors duration-150 cursor-pointer"
+              >
+                {isUploading ? "Uploading..." : "Choose site photo"}
+              </button>
+            </div>
 
-            {/* Quick Workflow Preview */}
-            <div className="grid grid-cols-3 gap-2 mb-5 text-left">
-              {[
-                { step: "1. Photo", desc: "Upload a site or storefront photo" },
-                { step: "2. Screen", desc: "Pick a wall shape & enter a real measurement" },
-                { step: "3. Quote", desc: "Check cabinets, power & share link" },
-              ].map((s) => (
+            {/* 3 Numbered Step Diagrams */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-left">
+              {([
+                { step: 1 as const, title: "1. Site photo", desc: "Drop a building or stage photo" },
+                { step: 2 as const, title: "2. Corners & size", desc: "Place 4 corners & set real width" },
+                { step: 3 as const, title: "3. Quote & share", desc: "Generate PDF & client link" },
+              ]).map((s) => (
                 <div
                   key={s.step}
-                  className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-2.5"
+                  className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-2.5 space-y-2"
                 >
-                  <div className="text-[13px] font-sans font-semibold text-[var(--accent)]">
-                    {s.step}
+                  <div className="overflow-hidden rounded-[4px]">
+                    <HowItWorksDiagram step={s.step} />
                   </div>
-                  <div className="text-[13px] text-[var(--text-2)] mt-0.5 leading-snug">
-                    {s.desc}
+                  <div>
+                    <div className="text-[13px] font-sans font-semibold text-[var(--accent)]">
+                      {s.title}
+                    </div>
+                    <div className="text-[13px] text-[var(--text-2)] leading-snug">
+                      {s.desc}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[42px] px-4 rounded-[6px] bg-[var(--accent)] hover:opacity-90 text-[var(--accent-ink)] text-[13px] font-sans font-semibold transition-colors duration-150 cursor-pointer"
-              >
-                {isUploading ? "Uploading..." : "Upload photo"}
-              </button>
-
-              {onLoadSamplePhoto && (
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={() =>
-                    onLoadSamplePhoto("/api/fixture-photo?name=auditorium-stage.jpg", "auditorium-stage.jpg")
-                  }
-                  className="min-h-[42px] px-4 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] hover:opacity-90 text-[var(--text)] text-[13px] font-sans font-medium transition-colors cursor-pointer"
-                >
-                  Try sample photo
-                </button>
-              )}
+            {/* 5 Supported Wall Geometries */}
+            <div className="pt-1 border-t border-[var(--edge)]">
+              <div className="text-[13px] font-sans text-[var(--text-2)] mb-2 text-left">
+                Supported wall shapes after loading your photo:
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {([
+                  { shape: "flat" as const, label: "Flat wall" },
+                  { shape: "curved" as const, label: "Curved wall" },
+                  { shape: "cylindrical" as const, label: "Round column" },
+                  { shape: "l-shape" as const, label: "Corner (90°)" },
+                  { shape: "custom" as const, label: "Custom shape" },
+                ]).map((item) => (
+                  <div
+                    key={item.shape}
+                    className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-2 flex flex-col items-center gap-1.5"
+                  >
+                    <ShapeDiagramSvg shape={item.shape} variant="dark" compact />
+                    <span className="text-[13px] font-sans text-[var(--text)] leading-tight">
+                      {item.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {onLoadSamplePhoto && (
-              <div className="mt-4">
-                <div className="text-[13px] font-sans text-[var(--text-2)] mb-2">
-                  Or start with a real sample site photo:
-                </div>
-                <div className="grid grid-cols-3 gap-2.5 text-left">
-                  {[
-                    {
-                      label: "Auditorium Stage",
-                      thumb: "/samples/auditorium-stage.webp",
-                      url: "/api/fixture-photo?name=auditorium-stage.jpg",
-                      file: "auditorium-stage.jpg",
-                    },
-                    {
-                      label: "Exterior Facade",
-                      thumb: "/samples/brown-facade.webp",
-                      url: "/api/fixture-photo?name=brown-facade.jpg",
-                      file: "brown-facade.jpg",
-                    },
-                    {
-                      label: "Building Corner",
-                      thumb: "/samples/ksfe-corner.webp",
-                      url: "/api/fixture-photo?name=ksfe-corner.jpg",
-                      file: "ksfe-corner.jpg",
-                    },
-                  ].map((s) => (
-                    <button
-                      key={s.file}
-                      type="button"
-                      disabled={isUploading}
-                      data-testid={`sample-thumb-${s.file}`}
-                      onClick={() => onLoadSamplePhoto(s.url, s.file)}
-                      className="min-h-[40px] group rounded-[6px] border border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--bg)] overflow-hidden text-left transition-colors cursor-pointer"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={s.thumb}
-                        alt={s.label}
-                        className="w-full h-16 object-cover"
-                      />
-                      <div className="px-2 py-1.5 text-[13px] font-sans text-[var(--text)] group-hover:text-white truncate">
-                        {s.label}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-center gap-3 mt-4 text-[13px] text-[var(--text-2)] font-sans">
+            <div className="flex items-center justify-center gap-3 text-[13px] text-[var(--text-2)] font-sans">
               <span className="flex items-center gap-1">
                 <ImageIcon className="size-3.5" strokeWidth={1.5} /> JPG / PNG / WebP
               </span>

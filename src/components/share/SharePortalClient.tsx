@@ -17,6 +17,61 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { computeBuild } from "@/lib/hardware/build";
+import { DEFAULT_CATALOG } from "@/lib/hardware/catalog";
+import { WallElevationSvg } from "@/components/drawings/WallElevationSvg";
+import { SitePhotoPlaceholderSvg } from "@/components/drawings/DocumentPreviewTabs";
+import type { ScreenShapeType } from "@/types/editor";
+
+function buildDemoSharePayload(): SharePayload {
+  return {
+    id: "demo",
+    createdAt: "2026-01-15T10:00:00.000Z",
+    expiresAt: "2027-01-15T10:00:00.000Z",
+    revoked: false,
+    title: "Commercial Exterior Facade — Proposed LED Wall (Demo)",
+    scaleBadge: "True-to-scale elevation · Rev A",
+    beforeDataUrl: "plan:typical-outdoor-p4:7680:2880:flat",
+    afterDayDataUrl: "plan:typical-outdoor-p4:7680:2880:flat",
+    afterNightDataUrl: "plan:typical-outdoor-p4:7680:2880:flat",
+    specs: {
+      productName: "Outdoor Mid 960 (P4) · Typical",
+      buildableSize: "7,680 × 2,880 mm (25.2 × 9.4 ft)",
+      cabinets: "8 × 3 (24 cabinets)",
+      areaM2: "22.12 m² (238.1 sq ft)",
+      resolution: "1,920 × 720 px",
+      power: "Max 15.36 kW / Typ 5.38 kW",
+      weight: "672 kg (incl. 10% frame)",
+      dataPorts: "3 ports (1 controller)",
+      viewingDistance: "4.0 m min · 8.0–12.0 m comfortable",
+      isTypical: true,
+    },
+  };
+}
+
+function parsePlanSpec(dataUrl: string): {
+  productId: string;
+  widthMm: number;
+  heightMm: number;
+  shape: ScreenShapeType;
+} | null {
+  if (!dataUrl.startsWith("plan:")) return null;
+  const parts = dataUrl.split(":");
+  if (parts.length < 4) {
+    return {
+      productId: "typical-outdoor-p4",
+      widthMm: 7680,
+      heightMm: 2880,
+      shape: "flat",
+    };
+  }
+  return {
+    productId: parts[1] || "typical-outdoor-p4",
+    widthMm: Math.max(500, Number(parts[2]) || 7680),
+    heightMm: Math.max(500, Number(parts[3]) || 2880),
+    shape: (parts[4] as ScreenShapeType) || "flat",
+  };
+}
 
 interface SharePortalClientProps {
   routeShareId?: string;
@@ -38,14 +93,18 @@ export function SharePortalClient({ routeShareId }: SharePortalClientProps) {
 
   useEffect(() => {
     let active = true;
-    const id =
-      routeShareId ||
-      (typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("id")
-        : null);
+    const search = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const isDemoParam = search?.get("demo") === "1";
+    const id = routeShareId || search?.get("id") || (isDemoParam ? "demo" : null);
 
     if (!id) {
       setStatus("not_found");
+      return;
+    }
+
+    if (id === "demo") {
+      setShare(buildDemoSharePayload());
+      setStatus("found");
       return;
     }
 
@@ -132,6 +191,12 @@ export function SharePortalClient({ routeShareId }: SharePortalClientProps) {
 
   const handleSubmitDecision = async (decision: "approved" | "changes") => {
     const cleanName = customerName.trim() || "Client Reviewer";
+    if (share.id === "demo") {
+      setDecisionStatus(decision);
+      setCustomerName(cleanName);
+      setDecisionSubmittedAt(new Date().toISOString());
+      return;
+    }
     setSubmittingDecision(true);
     setDecisionError(null);
     try {
@@ -180,6 +245,16 @@ export function SharePortalClient({ routeShareId }: SharePortalClientProps) {
   };
 
   const afterSrc = timeOfDay === "day" ? share.afterDayDataUrl : share.afterNightDataUrl;
+  const planSpec = parsePlanSpec(afterSrc) ?? parsePlanSpec(share.beforeDataUrl);
+  const planBuildSheet = planSpec
+    ? computeBuild({
+        product: DEFAULT_CATALOG.find((p) => p.id === planSpec.productId) ?? DEFAULT_CATALOG[0],
+        targetWidthMm: planSpec.widthMm,
+        targetHeightMm: planSpec.heightMm,
+        lightingEnv: timeOfDay === "night" ? "indoor_dark" : "outdoor_shade",
+        shape: planSpec.shape,
+      })
+    : null;
   const brand = share.dealerBranding;
 
   return (
@@ -243,51 +318,103 @@ export function SharePortalClient({ routeShareId }: SharePortalClientProps) {
 
       <main className="max-w-5xl mx-auto p-6 space-y-6">
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-[6px] overflow-hidden">
-          <div className="relative w-full aspect-video bg-[var(--ink)] select-none overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={afterSrc}
-              alt="After LED installation"
-              className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-            />
-            <div
-              className="absolute inset-0 overflow-hidden pointer-events-none"
-              style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={share.beforeDataUrl}
-                alt="Site before LED installation"
-                className="w-full h-full object-contain"
+          {planBuildSheet ? (
+            <div className="relative w-full aspect-[16/10] bg-[var(--paper)] select-none overflow-hidden">
+              {/* After layer (Proposed LED elevation) */}
+              <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 bg-[var(--paper)]">
+                <WallElevationSvg
+                  buildSheet={planBuildSheet}
+                  shape={planSpec?.shape ?? "flat"}
+                  layer="size"
+                  theme={timeOfDay === "night" ? "dark" : "paper"}
+                  drawingCode="LV-SHARE"
+                  svgTestId="share-elevation-svg"
+                />
+              </div>
+              {/* Before layer (Customer site / blank bay schematic) */}
+              <div
+                className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 bg-[var(--paper)] overflow-hidden pointer-events-none"
+                style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+              >
+                <SitePhotoPlaceholderSvg
+                  label="Customer site photo"
+                  subtitle="Before LED wall installation · Move slider to compare"
+                />
+              </div>
+
+              <div
+                className="absolute top-0 bottom-0 w-px bg-[var(--ink)] pointer-events-none"
+                style={{ left: `${sliderPct}%` }}
+              >
+                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-[6px] bg-[var(--ink)] text-[var(--surface)] border border-[var(--surface)] flex items-center justify-center">
+                  <MoveHorizontal className="size-4" strokeWidth={1.5} />
+                </div>
+              </div>
+
+              <span className="absolute top-3 left-3 bg-[var(--ink)] text-[var(--surface)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
+                Before
+              </span>
+              <span className="absolute top-3 right-3 bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
+                After ({timeOfDay})
+              </span>
+
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={sliderPct}
+                onChange={(e) => setSliderPct(Number(e.target.value))}
+                aria-label="Before and after comparison slider"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
               />
             </div>
-
-            <div
-              className="absolute top-0 bottom-0 w-px bg-[var(--surface)] pointer-events-none"
-              style={{ left: `${sliderPct}%` }}
-            >
-              <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-[6px] bg-[var(--ink)] text-[var(--surface)] border border-[var(--surface)] flex items-center justify-center">
-                <MoveHorizontal className="size-4" strokeWidth={1.5} />
+          ) : (
+            <div className="relative w-full aspect-video bg-[var(--ink)] select-none overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={afterSrc}
+                alt="After LED installation"
+                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+              />
+              <div
+                className="absolute inset-0 overflow-hidden pointer-events-none"
+                style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={share.beforeDataUrl}
+                  alt="Site before LED installation"
+                  className="w-full h-full object-contain"
+                />
               </div>
+
+              <div
+                className="absolute top-0 bottom-0 w-px bg-[var(--surface)] pointer-events-none"
+                style={{ left: `${sliderPct}%` }}
+              >
+                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-[6px] bg-[var(--ink)] text-[var(--surface)] border border-[var(--surface)] flex items-center justify-center">
+                  <MoveHorizontal className="size-4" strokeWidth={1.5} />
+                </div>
+              </div>
+
+              <span className="absolute top-3 left-3 bg-[var(--ink)] text-[var(--surface)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
+                Before
+              </span>
+              <span className="absolute top-3 right-3 bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
+                After ({timeOfDay})
+              </span>
+
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={sliderPct}
+                onChange={(e) => setSliderPct(Number(e.target.value))}
+                aria-label="Before and after comparison slider"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+              />
             </div>
-
-            <span className="absolute top-3 left-3 bg-[var(--ink)] text-[var(--surface)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
-              Before
-            </span>
-            <span className="absolute top-3 right-3 bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium uppercase px-2.5 py-1 rounded-[6px]">
-              After ({timeOfDay})
-            </span>
-
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={sliderPct}
-              onChange={(e) => setSliderPct(Number(e.target.value))}
-              aria-label="Before and after comparison slider"
-              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
-            />
-          </div>
+          )}
         </section>
 
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-6">

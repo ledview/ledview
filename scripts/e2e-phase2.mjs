@@ -63,11 +63,15 @@ function scanSourceForBannedTerms() {
     "src/app/terms/page.tsx",
     "src/app/privacy/page.tsx",
     "src/app/contact/page.tsx",
-    "src/components/home/HeroBeforeAfter.tsx",
+    "src/components/home/HeroElevationShowcase.tsx",
+    "src/components/home/InteractiveWallShowcase.tsx",
     "src/components/home/WaitlistForm.tsx",
-    "src/components/home/SharePreviewTabs.tsx",
+    "src/components/drawings/WallElevationSvg.tsx",
+    "src/components/drawings/ShapeDiagramSvg.tsx",
+    "src/components/drawings/HowItWorksDiagrams.tsx",
+    "src/components/drawings/DocumentPreviewTabs.tsx",
+    "src/components/share/SharePortalClient.tsx",
     "src/config/plans.ts",
-    "src/config/showcaseManifest.ts",
   ];
   const violations = [];
   for (const rel of filesToCheck) {
@@ -83,6 +87,55 @@ function scanSourceForBannedTerms() {
   }
   if (violations.length > 0) {
     throw new Error(`Copy/competitor check failed:\n${violations.join("\n")}`);
+  }
+}
+
+function scanBuildForPhotoLeaks() {
+  const fixturePhotosDir = path.join(ROOT, "fixtures", "photos");
+  const photoFiles = fs.existsSync(fixturePhotosDir)
+    ? fs.readdirSync(fixturePhotosDir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f))
+    : [];
+  const nextDir = path.join(ROOT, ".next");
+  if (!fs.existsSync(nextDir)) {
+    throw new Error("Expected .next build directory to exist before scanning bundle.");
+  }
+
+  const leaks = [];
+  const forbiddenDirs = [
+    path.join(ROOT, "public", "samples"),
+    path.join(ROOT, "public", "showcase"),
+    path.join(ROOT, "src", "app", "api", "fixture-photo"),
+  ];
+  for (const d of forbiddenDirs) {
+    if (fs.existsSync(d)) {
+      leaks.push(`Forbidden path still exists: ${path.relative(ROOT, d)}`);
+    }
+  }
+
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else {
+        for (const p of photoFiles) {
+          if (ent.name.toLowerCase().includes(p.toLowerCase())) {
+            leaks.push(`Fixture photo found in build tree: ${path.relative(ROOT, full)}`);
+          }
+        }
+        if (/\.(js|mjs|html|json)$/.test(ent.name) && full.includes(`${path.sep}server${path.sep}`)) {
+          const content = fs.readFileSync(full, "utf8");
+          if (content.includes("api/fixture-photo") || content.includes("/samples/") || content.includes("/showcase/")) {
+            leaks.push(`Legacy photo reference in built file: ${path.relative(ROOT, full)}`);
+          }
+        }
+      }
+    }
+  };
+  walk(nextDir);
+
+  if (leaks.length > 0) {
+    throw new Error(`Build photo-leak check failed:\n${leaks.join("\n")}`);
   }
 }
 
@@ -134,10 +187,15 @@ async function runLighthouse(url) {
   console.log(
     `Lighthouse (/) -> Performance: ${perf}, Accessibility: ${a11y}, FCP: ${fcpMs} ms, SI: ${siMs} ms, LCP: ${lcpMs} ms, TBT: ${tbtMs} ms, CLS: ${cls}`
   );
-  for (const k of ["render-blocking-resources", "unused-javascript", "server-response-time", "bootup-time", "mainthread-work-breakdown", "lcp-lazy-loaded", "prioritize-lcp-image"]) {
+  for (const k of ["render-blocking-resources", "unused-javascript", "server-response-time", "bootup-time", "mainthread-work-breakdown", "long-tasks", "dom-size", "lcp-lazy-loaded", "prioritize-lcp-image"]) {
     const au = report.audits[k];
-    if (au && au.score !== null && au.score < 0.9) {
+    if (au && (au.score === null || au.score < 0.9)) {
       console.log(`  [audit ${k}] score=${au.score} ${au.displayValue ?? ""}`);
+      if ((k === "mainthread-work-breakdown" || k === "bootup-time" || k === "long-tasks") && Array.isArray(au.details?.items)) {
+        for (const item of au.details.items.slice(0, 6)) {
+          console.log(`    -> ${JSON.stringify(item)}`);
+        }
+      }
     }
   }
 
@@ -149,6 +207,7 @@ async function runLighthouse(url) {
 
 async function main() {
   scanSourceForBannedTerms();
+  scanBuildForPhotoLeaks();
 
   const nextBin = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
   const serverProc = spawn(
@@ -181,9 +240,12 @@ async function main() {
       "Show the wall they’ll approve. Quote the wall you can build.",
       "Three things that cost you the order",
       "How it works",
+      "What you can model",
+      "Try the numbers",
       "What your customer receives",
       "What is on every quote sheet",
       "Your numbers, not ours",
+      "Your product data",
       "Pricing",
       "Free while in beta",
       "Tell me when plans launch",
@@ -204,27 +266,76 @@ async function main() {
       }
     }
 
-    // Check every image has explicit width & height and loads cleanly after scroll
-    const imgsCount = await page.locator("img").count();
-    if (imgsCount < 8) {
-      throw new Error(`Expected >= 8 real images on /, got ${imgsCount}`);
-    }
-    for (let i = 0; i < imgsCount; i++) {
-      const img = page.locator("img").nth(i);
-      await img.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(80);
-      const ok = await img.evaluate((el) => {
-        const w = el.getAttribute("width");
-        const h = el.getAttribute("height");
-        return Boolean(w && h && Number(w) > 0 && Number(h) > 0 && el.complete && el.naturalWidth > 0);
-      });
-      if (!ok) {
-        const src = await img.getAttribute("src");
-        throw new Error(`Image failed dimension or load check: ${src}`);
+    // 1. Assert ZERO raster photos across /, /share/demo, and empty /editor
+    for (const route of ["/", "/share/demo", "/editor"]) {
+      await page.goto(`${BASE_URL}${route}`, { waitUntil: "networkidle" });
+      const imgCount = await page.evaluate(() => document.images.length);
+      if (imgCount !== 0) {
+        throw new Error(`Expected 0 raster <img> elements on ${route}, found ${imgCount}`);
       }
     }
+    console.log("[PASS] Zero raster images on /, /share/demo, and empty /editor");
 
-    // Test Waitlist API + form submission
+    // 2. Return to / and verify Hero layout non-overlap & zero horizontal overflow across 6 widths
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    for (const width of [390, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(100);
+      const layout = await page.evaluate(() => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+        const h1 = document.querySelector("h1");
+        const heroBtn = document.querySelector('[data-testid="hero-open-editor"]');
+        const heroSvg = document.querySelector('[data-testid="hero-wall-elevation"]');
+        const h1R = h1 ? h1.getBoundingClientRect() : null;
+        const leftCol = heroBtn?.closest(".min-w-0")?.getBoundingClientRect() ?? null;
+        const rightCol = heroSvg?.closest(".min-w-0")?.getBoundingClientRect() ?? null;
+        return { overflow, h1R, leftCol, rightCol };
+      });
+      if (layout.overflow) {
+        throw new Error(`Horizontal overflow detected at ${width}px`);
+      }
+      if (width >= 1024) {
+        if (!layout.leftCol || !layout.rightCol || !layout.h1R) {
+          throw new Error(`Missing hero columns at ${width}px`);
+        }
+        if (layout.leftCol.right > layout.rightCol.left + 1) {
+          throw new Error(
+            `Hero column overlap at ${width}px: left.right=${layout.leftCol.right} > right.left=${layout.rightCol.left}`
+          );
+        }
+        if (layout.h1R.right > layout.leftCol.right + 1) {
+          throw new Error(
+            `H1 spills beyond left column at ${width}px: h1.right=${layout.h1R.right} > col.right=${layout.leftCol.right}`
+          );
+        }
+      }
+    }
+    console.log("[PASS] Hero two-column non-overlap & 0 overflow verified across 390, 768, 1024, 1280, 1440, 1920 px");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 3. Test Interactive Wall Calculator ("Try the numbers") + SVG layers
+    await page.getByTestId("calc-width-input").fill("8");
+    await page.getByTestId("calc-layer-power").click();
+    const powerLayer = await page.getByTestId("calc-wall-elevation").getAttribute("data-layer");
+    if (powerLayer !== "power") {
+      throw new Error(`Expected power layer on calculator SVG, got ${powerLayer}`);
+    }
+    await page.getByTestId("calc-layer-data").click();
+    const summary = await page.getByTestId("calc-plain-summary").innerText();
+    if (!summary.includes("8,000")) {
+      throw new Error(`Calculator summary did not reflect 8m width: ${summary}`);
+    }
+    await page.getByTestId("calc-formulas-toggle").click();
+    await page.getByTestId("calc-formulas-panel").waitFor({ state: "visible" });
+    console.log("[PASS] Interactive calculator updates SVG, Size/Power/Data layers, and live formulas");
+
+    // 4. Test Document Previews tabs ("What your customer receives")
+    await page.getByTestId("doc-preview-tab-phone").click();
+    await page.getByTestId("doc-preview-tab-pdf").click();
+    await page.getByTestId("doc-preview-tab-desktop").click();
+
+    // 5. Test Waitlist API + form submission
     const badWaitlist = await page.request.post(`${BASE_URL}/api/waitlist`, {
       data: { email: "not-an-email" },
     });
@@ -235,18 +346,7 @@ async function main() {
     await page.getByRole("button", { name: /^Notify me$/i }).click();
     await page.getByText(/You are on the launch list/i).waitFor({ timeout: 5000 });
 
-    // Desktop no horizontal overflow
-    const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    if (desktopOverflow) throw new Error("Horizontal overflow detected at 1440px desktop");
-
-    // Mobile responsive check (390px)
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(150);
-    const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    if (mobileOverflow) throw new Error("Horizontal overflow detected at 390px mobile");
-
-    // Axe WCAG 2.1 AA audit
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // 6. Axe WCAG 2.1 AA audit on / and /share/demo
     const axe = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
@@ -255,14 +355,23 @@ async function main() {
       throw new Error(`Axe AA violations on /:\n${desc}`);
     }
 
+    await page.goto(`${BASE_URL}/share/demo`, { waitUntil: "networkidle" });
+    const axeDemo = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    if (axeDemo.violations.length > 0) {
+      const desc = axeDemo.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`).join("\n");
+      throw new Error(`Axe AA violations on /share/demo:\n${desc}`);
+    }
+
     if (errors.length > 0) {
-      throw new Error(`Runtime errors on /: ${errors.join("; ")}`);
+      throw new Error(`Runtime errors: ${errors.join("; ")}`);
     }
 
     await browser.close();
     await runLighthouse(`${BASE_URL}/`);
 
-    console.log("\nALL PHASE 2 LANDING, SHOWCASE & LIGHTHOUSE CHECKS PASSED!");
+    console.log("\nALL PHASE 2/3 LANDING SVG, HERO LAYOUT, NO-PHOTO & LIGHTHOUSE CHECKS PASSED!");
   } finally {
     await browser.close().catch(() => {});
     serverProc.kill();

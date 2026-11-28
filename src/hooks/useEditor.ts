@@ -851,30 +851,6 @@ export function useEditor() {
     setSelectedId(null);
   }, []);
 
-  // Load a built-in sample site photo so dealers never start at a blank screen
-  const loadSamplePhoto = useCallback(
-    async (url: string, name: string): Promise<boolean> => {
-      setIsUploading(true);
-      setError(null);
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Sample photo could not be fetched.");
-        const blob = await res.blob();
-        const file = new File([blob], name, { type: blob.type || "image/png" });
-        const media = await loadMediaAsset(file);
-        cleanUpMediaAsset(backgroundRef.current);
-        setBackground(media);
-        setIsUploading(false);
-        return true;
-      } catch {
-        setIsUploading(false);
-        setError("Could not load sample photo. Please upload your own site photo.");
-        return false;
-      }
-    },
-    []
-  );
-
   // LED Screen Content Upload (Image or Video)
   const handleLedContentUpload = useCallback(
     async (screenId: string, file: File): Promise<boolean> => {
@@ -1206,7 +1182,6 @@ export function useEditor() {
     loadProjectFromFile,
     loadAutosavedProject,
     hasAutosavedProject,
-    loadSamplePhoto,
     undo,
     redo,
     canUndo: historyCounts.past > 0,

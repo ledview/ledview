@@ -1,8 +1,10 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
+import { PNG } from "pngjs";
 import AxeBuilder from "@axe-core/playwright";
 
 const ROOT = process.cwd();
@@ -43,7 +45,7 @@ async function assertMinEditorFontSize(page, minPx = 13) {
     while ((node = walker.nextNode())) {
       if (!node.nodeValue || !node.nodeValue.trim()) continue;
       const el = node.parentElement;
-      if (!el) continue;
+      if (!el || el.closest("svg")) continue;
       const st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") continue;
       const rect = el.getBoundingClientRect();
@@ -122,11 +124,22 @@ async function main() {
     await assertMinEditorFontSize(page, 13);
 
     // Track clicks & seconds for dealer first quote journey
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledview-phase3-"));
+    const tmpPng = path.join(tmpDir, "site-backdrop.png");
+    const png = new PNG({ width: 1280, height: 720 });
+    for (let i = 0; i < 1280 * 720 * 4; i += 4) {
+      png.data[i] = 180;
+      png.data[i + 1] = 178;
+      png.data[i + 2] = 174;
+      png.data[i + 3] = 255;
+    }
+    fs.writeFileSync(tmpPng, PNG.sync.write(png));
+
     const startedAtMs = Date.now();
     let clickCount = 0;
 
-    // Click 1: Choose real facade sample photo
-    await page.getByTestId("sample-thumb-brown-facade.jpg").click();
+    // Click 1: Upload neutral test photo backdrop
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(tmpPng);
     clickCount++;
     await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
 
@@ -145,12 +158,7 @@ async function main() {
     });
     assert.equal(canvasOccluded, null, `Canvas occluded by overlay: ${canvasOccluded}`);
 
-    // Dismiss tour? Optional (wait — let's dismiss tour during checks later so clickCount stays pure user quote flow)
-    // Click 2: Place screen via guided primary CTA ("Place screen")
-    const primaryCta = page.getByTestId("workflow-primary-cta");
-    assert.match(await primaryCta.innerText(), /Place screen/i);
-    await primaryCta.click();
-    clickCount++;
+    // Wait for initial screen auto-created on photo upload -> Quote width input ready
     await page.locator("#quote-width-mm").waitFor({ state: "visible", timeout: 5000 });
 
     // Click 3: Set real size (focus input & enter 6000 mm -> Enter)

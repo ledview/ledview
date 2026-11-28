@@ -161,16 +161,16 @@ async function main() {
     const page = await context.newPage();
 
     // =========================================================================
-    // PHASE 0 #3 & #4: Real Sample Thumbnails & No Developer Artefacts
+    // PHASE 0 #3 & #4: Empty Editor SVG Drop Zone & No Demo Photos/Artefacts
     // =========================================================================
-    console.log("[0.3/0.4] Checking empty editor real sample thumbnails & clean UI...");
+    console.log("[0.3/0.4] Checking empty editor drop zone, zero photos & clean UI...");
     await page.goto(`${BASE_URL}/editor`, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
 
-    for (const file of ["auditorium-stage.jpg", "brown-facade.jpg", "ksfe-corner.jpg"]) {
-      const thumb = page.getByTestId(`sample-thumb-${file}`);
-      await thumb.waitFor({ state: "visible", timeout: 8000 });
-    }
+    await page.getByTestId("upload-photo-btn").waitFor({ state: "visible", timeout: 8000 });
+    const imgCount = await page.evaluate(() => document.images.length);
+    assert.equal(imgCount, 0, `Expected 0 raster images on empty /editor, got ${imgCount}`);
+
     const bodyText = await page.locator("body").innerText();
     for (const forbidden of [
       "1:1 MM",
@@ -180,6 +180,7 @@ async function main() {
       "V1.1",
       "First Quote Checklist",
       "sample-auditorium.png",
+      "Try sample photo",
     ]) {
       assert.equal(
         bodyText.toUpperCase().includes(forbidden.toUpperCase()),
@@ -188,15 +189,25 @@ async function main() {
       );
     }
 
-    // Click second sample thumbnail (real brown-facade photo) and verify canvas mounts cleanly
-    await page.getByTestId("sample-thumb-brown-facade.jpg").click();
-    await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
-    console.log("  [PASS] Empty editor renders 3 real sample thumbnails and zero developer artefacts");
+    const stagePngPath = path.join(TMP_DIR, "stage-backdrop-1280x720.png");
+    {
+      const stagePng = new PNG({ width: 1280, height: 720 });
+      for (let i = 0; i < 1280 * 720 * 4; i += 4) {
+        stagePng.data[i] = 176;
+        stagePng.data[i + 1] = 172;
+        stagePng.data[i + 2] = 166;
+        stagePng.data[i + 3] = 255;
+      }
+      fs.writeFileSync(stagePngPath, PNG.sync.write(stagePng));
+    }
 
-    // Capture a clean background reference of auditorium-stage for exact curved pixel measurement
-    await page.goto(`${BASE_URL}/editor?sample=auditorium&model=curved_stage`, { waitUntil: "networkidle" });
+    // Upload neutral plain backdrop, remove auto-flat screen and add clean Curved wall (P1.95)
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(stagePngPath);
     await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
-    await page.waitForTimeout(900);
+    await page.locator("aside").first().getByRole("button", { name: /^Remove /i }).first().click();
+    await page.locator("aside").first().getByRole("button", { name: /Curved wall/i }).first().click();
+    await page.waitForTimeout(600);
+    console.log("  [PASS] Empty editor renders SVG diagrams, 0 photos, and Curved wall mounts on uploaded backdrop");
 
     // Toggle visibility off cleanly in Left Sidebar so we have exact background photo pixels in WebGL canvas
     await page.locator("aside").first().locator('button[title="Hide display"]').first().click();
@@ -395,9 +406,12 @@ async function main() {
     // TEST (e): Cabinet grid follows the curve
     // =========================================================================
     console.log("[e] Checking cabinet grid follows the curved arc...");
-    // Reset perspective or use clean curved screen with showCabinetGrid ON vs OFF -> diff reveals curved cyan grid lines!
-    await page.goto(`${BASE_URL}/editor?sample=auditorium&model=curved_stage`, { waitUntil: "networkidle" });
+    // Re-upload fresh curved stage without tilt -> diff reveals curved cyan grid lines!
+    await page.goto(`${BASE_URL}/editor`, { waitUntil: "networkidle" });
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(stagePngPath);
     await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("aside").first().getByRole("button", { name: /^Remove /i }).first().click();
+    await page.locator("aside").first().getByRole("button", { name: /Curved wall/i }).first().click();
     await page.waitForTimeout(700);
     await setRangeValue(rightAside.locator('input[aria-label="Arc radius in metres"]').first(), 3);
     const pngGridOn = await readWebglCanvasMetrics(page);

@@ -1,8 +1,10 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
+import { PNG } from "pngjs";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 
@@ -65,9 +67,22 @@ async function main() {
     });
     const page = await context.newPage();
 
-    await page.goto(`${BASE_URL}/editor?sample=facade&model=flat_wall`, { waitUntil: "networkidle" });
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledview-phase5-"));
+    const tmpPng = path.join(tmpDir, "site-backdrop.png");
+    const png = new PNG({ width: 1280, height: 720 });
+    for (let i = 0; i < 1280 * 720 * 4; i += 4) {
+      png.data[i] = 180;
+      png.data[i + 1] = 178;
+      png.data[i + 2] = 174;
+      png.data[i + 3] = 255;
+    }
+    fs.writeFileSync(tmpPng, PNG.sync.write(png));
+
+    await page.goto(`${BASE_URL}/editor?model=flat_wall`, { waitUntil: "networkidle" });
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(tmpPng);
     await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
-    await page.waitForTimeout(500);
+    await page.locator("#pdf-template-select").waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(400);
 
     // 1. Technical Pack PDF download
     await page.locator("#pdf-template-select").selectOption("technical");

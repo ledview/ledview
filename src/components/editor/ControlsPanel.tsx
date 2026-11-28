@@ -895,7 +895,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
           <div className="p-4 rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] space-y-3 text-[13px]">
             <p className="font-semibold text-[var(--text)]">Next step: Add a building photo</p>
             <p className="text-[var(--text-2)] leading-snug">
-              Choose a sample site photo on the center workspace or upload your customer&apos;s photo to begin sizing and quoting.
+              Drop a customer building photo onto the center workspace or upload a file to begin sizing and quoting.
             </p>
             <button
               type="button"

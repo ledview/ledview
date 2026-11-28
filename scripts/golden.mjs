@@ -189,6 +189,13 @@ async function main() {
     for (const file of sceneFiles) {
       const name = file.replace(/\.ledview$/, "");
       const doc = JSON.parse(fs.readFileSync(path.join(SCENES_DIR, file), "utf8"));
+      if (doc.background?.dataUrl?.startsWith("/api/fixture-photo?name=")) {
+        const photoName = path.basename(decodeURIComponent(doc.background.dataUrl.split("name=")[1] || ""));
+        const photoPath = path.join(ROOT, "fixtures", "photos", photoName);
+        if (fs.existsSync(photoPath)) {
+          doc.background.dataUrl = `data:image/jpeg;base64,${fs.readFileSync(photoPath).toString("base64")}`;
+        }
+      }
 
       // 1. Golden 1600px DPR 1 render
       const goldenRes = await page.evaluate(
@@ -228,6 +235,13 @@ async function main() {
       for (const file of sceneFiles) {
         const name = file.replace(/\.ledview$/, "");
         const doc = JSON.parse(fs.readFileSync(path.join(SCENES_DIR, file), "utf8"));
+        if (doc.background?.dataUrl?.startsWith("/api/fixture-photo?name=")) {
+          const photoName = path.basename(decodeURIComponent(doc.background.dataUrl.split("name=")[1] || ""));
+          const photoPath = path.join(ROOT, "fixtures", "photos", photoName);
+          if (fs.existsSync(photoPath)) {
+            doc.background.dataUrl = `data:image/jpeg;base64,${fs.readFileSync(photoPath).toString("base64")}`;
+          }
+        }
         const goldenBuf = fs.readFileSync(path.join(GOLDEN_DIR, `${name}.png`));
 
         // Native export twice -> assert byte-identical

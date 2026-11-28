@@ -79,7 +79,6 @@ export default function EditorPage() {
     loadProjectFromFile,
     loadAutosavedProject,
     hasAutosavedProject,
-    loadSamplePhoto,
     undo,
     redo,
     canUndo,
@@ -92,7 +91,6 @@ export default function EditorPage() {
 
   const projectFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const didInitQueryRef = React.useRef<boolean>(false);
-  const pendingModelRef = React.useRef<string | null>(null);
   const trackedPhotoIdRef = React.useRef<string | null>(null);
   const trackedScreenCountRef = React.useRef<number>(0);
 
@@ -166,36 +164,6 @@ export default function EditorPage() {
     didInitQueryRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const model = params.get("model");
-    const sample = params.get("sample");
-
-    if (sample && !background) {
-      if (model) pendingModelRef.current = model;
-      const sampleMap: Record<string, { url: string; file: string }> = {
-        auditorium: {
-          url: "/api/fixture-photo?name=auditorium-stage.jpg",
-          file: "auditorium-stage.jpg",
-        },
-        facade: {
-          url: "/api/fixture-photo?name=brown-facade.jpg",
-          file: "brown-facade.jpg",
-        },
-        corner: {
-          url: "/api/fixture-photo?name=ksfe-corner.jpg",
-          file: "ksfe-corner.jpg",
-        },
-        storefront: {
-          url: "/api/fixture-photo?name=feroze-storefront.jpg",
-          file: "feroze-storefront.jpg",
-        },
-        window: {
-          url: "/api/fixture-photo?name=window-opening.jpg",
-          file: "window-opening.jpg",
-        },
-      };
-      const picked = sampleMap[sample] || sampleMap.auditorium;
-      loadSamplePhoto(picked.url, picked.file);
-      return;
-    }
 
     if (model && screens.length === 0) {
       if (model === "column_wrap") {
@@ -213,28 +181,7 @@ export default function EditorPage() {
         addLedScreen("flat");
       }
     }
-  }, [background, screens.length, addLedScreen, loadSamplePhoto]);
-
-  // Place requested query-param screen centered once the sample photo finishes decoding
-  useEffect(() => {
-    const model = pendingModelRef.current;
-    if (!model || !background || screens.length > 0) return;
-    pendingModelRef.current = null;
-    if (model === "column_wrap") {
-      addLedScreen("cylindrical");
-    } else if (model === "corner_90") {
-      addLedScreen("l-shape");
-    } else if (model === "curved_stage") {
-      addLedScreen("curved");
-    } else if (model === "custom_poly") {
-      addLedScreen("custom");
-    } else if (model === "multi_screen") {
-      addLedScreen("flat");
-      setTimeout(() => addLedScreen("curved"), 60);
-    } else if (model === "flat_wall") {
-      addLedScreen("flat");
-    }
-  }, [background, screens.length, addLedScreen]);
+  }, [screens.length, addLedScreen]);
 
   const handleReferenceScaleComplete = (p1: Point, p2: Point) => {
     const mmPerPx = computeMmPerPixelFromReference(p1, p2, refScaleConfig.lengthMm);
@@ -542,7 +489,6 @@ export default function EditorPage() {
           onSetTransformMode={setTransformMode}
           hasActiveVideo={hasActiveVideo}
           isUploading={isUploading}
-          onLoadSamplePhoto={loadSamplePhoto}
           isReferenceScaleMode={refScaleConfig.active}
           onReferenceScaleComplete={handleReferenceScaleComplete}
           onCancelReferenceScale={() => setRefScaleConfig((p) => ({ ...p, active: false }))}

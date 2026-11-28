@@ -1,8 +1,10 @@
 import fs from "node:fs";
+import os from "node:os";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { chromium, firefox, webkit } from "playwright";
+import { PNG } from "pngjs";
 
 const ROOT = process.cwd();
 const PORT = 3135;
@@ -52,21 +54,28 @@ async function runJourneyOnEngine(name, engine) {
     await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 10000 });
 
     // 2. Complete dealer quote workflow on /editor in <= 12 clicks
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledview-cb-"));
+    const tmpPng = path.join(tmpDir, "site-backdrop.png");
+    const png = new PNG({ width: 1280, height: 720 });
+    for (let i = 0; i < 1280 * 720 * 4; i += 4) {
+      png.data[i] = 180;
+      png.data[i + 1] = 178;
+      png.data[i + 2] = 174;
+      png.data[i + 3] = 255;
+    }
+    fs.writeFileSync(tmpPng, PNG.sync.write(png));
+
     await page.goto(`${BASE_URL}/editor`, { waitUntil: "networkidle" });
-    await page.getByTestId("sample-thumb-brown-facade.jpg").waitFor({ state: "visible", timeout: 15000 });
+    await page.getByTestId("upload-photo-btn").waitFor({ state: "visible", timeout: 15000 });
 
     let clicks = 0;
 
-    // Click 1: Pick site photo
-    await page.getByTestId("sample-thumb-brown-facade.jpg").click();
+    // Click 1: Upload site photo backdrop
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(tmpPng);
     clicks++;
     await page.locator(".konvajs-content canvas").first().waitFor({ state: "visible", timeout: 15000 });
 
-    // Click 2: Place screen
-    await page.getByTestId("workflow-primary-cta").click();
-    clicks++;
-
-    // Click 3: Set real width (mm)
+    // Auto-placed screen opens Quote tab directly -> Click 2: Set real width (mm)
     const widthInput = page.locator("#quote-width-mm");
     await widthInput.waitFor({ state: "visible", timeout: 10000 });
     await widthInput.click();

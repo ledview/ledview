@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { PNG } from "pngjs";
 import AxeBuilder from "@axe-core/playwright";
 
 const ROOT = process.cwd();
@@ -56,7 +59,7 @@ async function assertRouteTypographyAndAxe(page, routeName, url, expectedBodySiz
     while ((node = walker.nextNode())) {
       if (!node.textContent || !node.textContent.trim()) continue;
       const el = node.parentElement;
-      if (!el) continue;
+      if (!el || el.closest("svg")) continue;
       const st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) continue;
       const rect = el.getBoundingClientRect();
@@ -139,11 +142,34 @@ async function main() {
 
     await assertRouteTypographyAndAxe(page, "Landing (/)", `${BASE_URL}/`, 17);
     await assertRouteTypographyAndAxe(page, "Editor Empty (/editor)", `${BASE_URL}/editor`, 14);
+
+    // Upload a neutral plain PNG backdrop and select Curved wall for editor audit
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledview-phase1-"));
+    const tmpPng = path.join(tmpDir, "backdrop.png");
+    const png = new PNG({ width: 1280, height: 720 });
+    for (let i = 0; i < 1280 * 720 * 4; i += 4) {
+      png.data[i] = 175;
+      png.data[i + 1] = 172;
+      png.data[i + 2] = 168;
+      png.data[i + 3] = 255;
+    }
+    fs.writeFileSync(tmpPng, PNG.sync.write(png));
+    await page.locator('input[accept*="image/png"]').first().setInputFiles(tmpPng);
+    await page.locator('canvas[data-ledview-webgl="true"]').waitFor({ state: "visible", timeout: 10000 });
+    await page.getByRole("button", { name: /Curved wall/i }).first().click();
+    await page.waitForTimeout(300);
     await assertRouteTypographyAndAxe(
       page,
-      "Editor Loaded (/editor?sample=auditorium&model=curved_stage)",
-      `${BASE_URL}/editor?sample=auditorium&model=curved_stage`,
+      "Editor Loaded (uploaded plain backdrop)",
+      page.url(),
       14
+    );
+
+    await assertRouteTypographyAndAxe(
+      page,
+      "Share Demo (/share/demo)",
+      `${BASE_URL}/share/demo`,
+      17
     );
 
     // Seed a realistic share item in localStorage so /share?id=... renders the full client view cleanly

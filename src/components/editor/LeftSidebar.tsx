@@ -5,6 +5,7 @@ import type { LedScreenConfig, ScreenShapeType } from "@/types/editor";
 import { getGeometryShapeType } from "@/lib/perspective";
 import { loadCatalog, getProductById } from "@/lib/hardware/catalog";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { ShapeDiagramSvg } from "@/components/drawings/ShapeDiagramSvg";
 import {
   Layers,
   Eye,
@@ -60,48 +61,7 @@ const CORE_MODELS: ShapeItem[] = [
 ];
 
 function ShapeThumbnail({ shape }: { shape: ScreenShapeType }) {
-  if (shape === "curved") {
-    return (
-      <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
-        <path
-          d="M2 5C7 2 19 2 24 5V14C19 11 7 11 2 14V5Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <line x1="9" y1="3" x2="9" y2="12" stroke="currentColor" strokeWidth="1" />
-        <line x1="17" y1="3" x2="17" y2="12" stroke="currentColor" strokeWidth="1" />
-      </svg>
-    );
-  }
-  if (shape === "cylindrical") {
-    return (
-      <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
-        <ellipse cx="13" cy="4" rx="8" ry="2.2" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M5 4V14C5 15.2 8.6 16.2 13 16.2C17.4 16.2 21 15.2 21 14V4" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
-    );
-  }
-  if (shape === "l-shape") {
-    return (
-      <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
-        <path d="M2 4L13 2V16L2 14V4Z" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M13 2L24 5V15L13 16" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
-    );
-  }
-  if (shape === "custom") {
-    return (
-      <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
-        <polygon points="4,4 18,2 24,9 19,16 3,14" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="22" height="12" stroke="currentColor" strokeWidth="1.5" />
-      <line x1="13" y1="3" x2="13" y2="15" stroke="currentColor" strokeWidth="1" />
-    </svg>
-  );
+  return <ShapeDiagramSvg shape={shape} variant="dark" compact />;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({

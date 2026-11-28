@@ -49,7 +49,7 @@ export function FirstRunTour() {
         </button>
       </div>
       <ol className="space-y-1 text-[13px] text-[var(--text-2)] list-decimal list-inside leading-snug">
-        <li>Pick a site photo or sample building on the canvas.</li>
+        <li>Upload your customer&apos;s site photo on the canvas.</li>
         <li>Select a screen shape on the left and drag four corners onto the wall.</li>
         <li>Enter a real width or draw a reference line to set physical scale.</li>
         <li>Pick a cabinet product on the Quote tab to snap size, power and ports.</li>
