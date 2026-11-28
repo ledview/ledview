@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { getShareById, type SharePayload } from "@/lib/share/shareStorage";
+import {
+  getShareById,
+  recordLocalShareDecision,
+  type SharePayload,
+} from "@/lib/share/shareStorage";
 import { Sun, Moon, MoveHorizontal, ShieldAlert, CheckCircle2, MessageSquare } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
@@ -12,7 +16,11 @@ export default function ShareViewPage() {
   const [timeOfDay, setTimeOfDay] = useState<"day" | "night">("day");
   const [sliderPct, setSliderPct] = useState<number>(65);
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "approved" | "changes">("idle");
+  const [customerName, setCustomerName] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
+  const [decisionSubmittedAt, setDecisionSubmittedAt] = useState<string | null>(null);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [submittingDecision, setSubmittingDecision] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -27,6 +35,12 @@ export default function ShareViewPage() {
       return;
     }
     setShare(found);
+    if (found.approval) {
+      setDecisionStatus(found.approval.decision);
+      setCustomerName(found.approval.name);
+      setDecisionNote(found.approval.comment);
+      setDecisionSubmittedAt(found.approval.submittedAt);
+    }
   }, []);
 
   if (notFound) {
@@ -71,17 +85,94 @@ export default function ShareViewPage() {
     );
   }
 
+  const isExpired = Boolean(share.expiresAt && new Date(share.expiresAt).getTime() < Date.now());
+  if (isExpired) {
+    return (
+      <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col items-center justify-center p-6 font-sans text-[17px]">
+        <div className="max-w-md w-full bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-8 text-center">
+          <ShieldAlert className="size-8 text-[var(--warn)] mx-auto mb-3" strokeWidth={1.5} />
+          <h1 className="text-xl font-semibold mb-2">Proposal link expired</h1>
+          <p className="text-[15px] text-[var(--ink-2)]">
+            This preview expired on {share.expiresAt?.slice(0, 10)}. Request an updated link from your dealer.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSubmitDecision = async (decision: "approved" | "changes") => {
+    const cleanName = customerName.trim() || "Client Reviewer";
+    setSubmittingDecision(true);
+    setDecisionError(null);
+    try {
+      const res = await fetch("/api/share/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shareId: share.id,
+          decision,
+          name: cleanName,
+          comment: decisionNote.trim(),
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        approval?: { decision: "approved" | "changes"; name: string; comment: string; submittedAt: string };
+      };
+      if (!res.ok || !data.ok) {
+        setDecisionError(data.error ?? "Could not save response. Please try again.");
+        return;
+      }
+      const approval = data.approval ?? {
+        decision,
+        name: cleanName,
+        comment: decisionNote.trim(),
+        submittedAt: new Date().toISOString(),
+      };
+      recordLocalShareDecision(share.id, approval);
+      setDecisionStatus(approval.decision);
+      setDecisionSubmittedAt(approval.submittedAt);
+    } catch {
+      const fallbackApproval = {
+        decision,
+        name: cleanName,
+        comment: decisionNote.trim(),
+        submittedAt: new Date().toISOString(),
+      };
+      recordLocalShareDecision(share.id, fallbackApproval);
+      setDecisionStatus(decision);
+      setDecisionSubmittedAt(fallbackApproval.submittedAt);
+    } finally {
+      setSubmittingDecision(false);
+    }
+  };
+
   const afterSrc = timeOfDay === "day" ? share.afterDayDataUrl : share.afterNightDataUrl;
+  const brand = share.dealerBranding;
 
   return (
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] font-sans text-[17px]">
       {/* Top Bar */}
       <header className="border-b border-[var(--line)] bg-[var(--surface)] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <span className="text-[13px] font-medium uppercase tracking-wider text-[var(--accent)] block">
-            LedView Client Preview · View Only
-          </span>
-          <h1 className="text-xl font-semibold text-[var(--ink)]">{share.title}</h1>
+        <div className="flex items-center gap-3">
+          {brand?.logoDataUrl && brand.logoDataUrl.startsWith("data:image/") && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={brand.logoDataUrl} alt={brand.companyName} className="w-10 h-10 object-contain rounded-[6px] border border-[var(--line)]" />
+          )}
+          <div>
+            <span className="text-[13px] font-medium uppercase tracking-wider text-[#9A3D1A] block">
+              {brand?.companyName ? `${brand.companyName} · Client Preview` : "LedView Client Preview · View Only"}
+            </span>
+            <h1 className="text-xl font-semibold text-[var(--ink)]">{share.title}</h1>
+            {(brand?.contactLine || share.expiresAt) && (
+              <p className="text-[13px] text-[var(--ink-2)]">
+                {brand?.contactLine ? `${brand.contactLine}${brand.quoteNumber ? ` · Ref ${brand.quoteNumber}` : ""}` : ""}
+                {brand?.contactLine && share.expiresAt ? " · " : ""}
+                {share.expiresAt ? `Valid until ${share.expiresAt.slice(0, 10)}` : ""}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -228,27 +319,47 @@ export default function ShareViewPage() {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              type="text"
+              aria-label="Your name"
+              placeholder="Your name (e.g. Priya Sharma)"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              className="min-h-[42px] rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-2)]"
+            />
             <input
               type="text"
               aria-label="Comments for dealer"
-              placeholder="Optional note for your dealer (e.g., move 300 mm left)"
+              placeholder="Optional comment (e.g., shift 300 mm left)"
               value={decisionNote}
               onChange={(e) => setDecisionNote(e.target.value)}
-              className="flex-1 min-h-[40px] h-10 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-2)]"
+              className="min-h-[42px] rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-2)]"
             />
+          </div>
+          {decisionError && (
+            <p className="text-[13px] text-[var(--bad)] font-medium">{decisionError}</p>
+          )}
+          {decisionSubmittedAt && (
+            <p className="text-[13px] text-[var(--ink-2)]">
+              Recorded by <strong>{customerName || "Client Reviewer"}</strong> at {new Date(decisionSubmittedAt).toLocaleString()}
+            </p>
+          )}
+          <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
-              onClick={() => setDecisionStatus("approved")}
-              className="min-h-[40px] px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90"
+              disabled={submittingDecision}
+              onClick={() => handleSubmitDecision("approved")}
+              className="min-h-[42px] px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-60 cursor-pointer"
             >
               <CheckCircle2 className="size-4" strokeWidth={1.5} />
               <span>Approve this design</span>
             </button>
             <button
               type="button"
-              onClick={() => setDecisionStatus("changes")}
-              className="min-h-[40px] px-4 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--paper)]"
+              disabled={submittingDecision}
+              onClick={() => handleSubmitDecision("changes")}
+              className="min-h-[42px] px-4 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--paper)] disabled:opacity-60 cursor-pointer"
             >
               <MessageSquare className="size-4" strokeWidth={1.5} />
               <span>Request changes</span>

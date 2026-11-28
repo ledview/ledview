@@ -13,6 +13,7 @@
     "test:e2e:phase1": "node scripts/e2e-phase1.mjs",
     "test:e2e:phase2": "node scripts/e2e-phase2.mjs",
     "test:e2e:phase3": "node scripts/e2e-phase3.mjs",
+    "test:e2e:phase5": "node scripts/e2e-phase5.mjs",
     "test:golden": "node scripts/golden.mjs",
     "golden:update": "node scripts/golden.mjs --update",
     "diag:camera": "node scripts/diag-camera.mjs",

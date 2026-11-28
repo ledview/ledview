@@ -29,6 +29,13 @@ import {
 } from "@/config/units";
 import type { PricingBasis } from "@/lib/hardware/distribution";
 import {
+  loadDealerProfile,
+  saveDealerProfile,
+  type DealerProfile,
+} from "@/lib/export/dealerProfile";
+import type { PdfTemplateMode, ProposalOptionEntry } from "@/lib/export/pdfProposal";
+import { downloadBlob, generateExportFileName } from "@/lib/export/exportEngine";
+import {
   Upload,
   Trash2,
   Sliders,
@@ -188,6 +195,10 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   const [threePhaseBalancing, setThreePhaseBalancing] = useState<boolean>(true);
   const [pricingBasis, setPricingBasis] = useState<PricingBasis>("cabinet");
   const [unitPriceDraft, setUnitPriceDraft] = useState<string>("");
+  const [pdfTemplate, setPdfTemplate] = useState<PdfTemplateMode>("detailed");
+  const [dealerProfile, setDealerProfile] = useState<DealerProfile>(() => loadDealerProfile());
+  const [compareProductIds, setCompareProductIds] = useState<string[]>([]);
+  const [extraExportBusy, setExtraExportBusy] = useState<string | null>(null);
 
   const selectedScreen = screens.find((s) => s.id === selectedId) || screens[0] || null;
   const currentShape = selectedScreen ? getGeometryShapeType(selectedScreen.geometry) : "flat";
@@ -446,24 +457,156 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
     }
   };
 
+  const buildComparisonEntries = (): ProposalOptionEntry[] | undefined => {
+    if (compareProductIds.length === 0) return undefined;
+    const tiers: ("Good" | "Better" | "Best")[] = ["Good", "Better", "Best"];
+    const pickedIds = [activeProduct.id, ...compareProductIds.filter((id) => id !== activeProduct.id)].slice(0, 3);
+    if (pickedIds.length < 2) return undefined;
+    return pickedIds.map((pid, idx) => {
+      const prod = getProductById(catalog, pid);
+      return {
+        tierLabel: tiers[idx] ?? "Best",
+        sheet: computeBuild({
+          product: prod,
+          targetWidthMm: physicalSpec.widthMm,
+          targetHeightMm: physicalSpec.heightMm,
+          shape: currentShape,
+          polygonMm: customPolygonMm,
+          lightingEnv,
+          operatingBrightnessPct: selectedScreen?.brightness ?? 100,
+          brightnessPowerExponent: userSettings.brightnessPowerExponent,
+          sparePct: userSettings.defaultSparePct,
+          threePhaseBalancing,
+          pricingBasis,
+          taxRatePct: userSettings.taxRatePct,
+          currency: userSettings.currency,
+        }),
+      };
+    });
+  };
+
   const handleExportPdf = async () => {
     if (!photo || !selectedScreen) return;
     try {
       setPdfExporting(true);
       const { exportPdfProposal } = await import("@/lib/export/pdfProposal");
       await exportPdfProposal({
+        template: pdfTemplate,
         background: photo,
         screens,
         buildSheet,
         screenName: selectedScreen.name,
         scaleBadge: selectedScreen.scaleBadge,
+        accuracyLabel: accuracyStatus.label,
+        isIndicative: Boolean(reliability?.showIndicativeBanner),
         includePricingPage: Boolean(buildSheet.cost),
+        dealerBranding: dealerProfile,
+        userSettings,
+        comparisonOptions: buildComparisonEntries(),
       });
       onChecklistAction?.("share");
       logTimingEvent("export_completed");
     } finally {
       setPdfExporting(false);
     }
+  };
+
+  const handleDownloadElevationSvg = async () => {
+    if (!selectedScreen) return;
+    const { buildElevationSvg } = await import("@/lib/export/cadElevation");
+    const svg = buildElevationSvg({
+      buildSheet,
+      screenName: selectedScreen.name,
+      accuracyLabel: accuracyStatus.label,
+    });
+    downloadBlob(
+      new Blob([svg], { type: "image/svg+xml" }),
+      generateExportFileName("png").replace(/\.png$/, "-elevation.svg")
+    );
+  };
+
+  const handleDownloadElevationDxf = async () => {
+    if (!selectedScreen) return;
+    const { buildElevationDxf } = await import("@/lib/export/cadElevation");
+    const dxf = buildElevationDxf({
+      buildSheet,
+      screenName: selectedScreen.name,
+      accuracyLabel: accuracyStatus.label,
+    });
+    downloadBlob(
+      new Blob([dxf], { type: "application/dxf" }),
+      generateExportFileName("png").replace(/\.png$/, "-elevation.dxf")
+    );
+  };
+
+  const handleDownloadContentPackZip = async () => {
+    if (!photo || !selectedScreen) return;
+    try {
+      setExtraExportBusy("zip");
+      const {
+        renderWallTemplatePngBytes,
+        renderVariantPngBytes,
+        buildContentPackZipBytes,
+      } = await import("@/lib/export/contentPackZip");
+      const [wallTemplatePngBytes, dayPngBytes, nightPngBytes, beforeAfterPngBytes] =
+        await Promise.all([
+          renderWallTemplatePngBytes(buildSheet),
+          renderVariantPngBytes(photo, screens, "day"),
+          renderVariantPngBytes(photo, screens, "night"),
+          renderVariantPngBytes(photo, screens, "before_after"),
+        ]);
+      const zipBytes = await buildContentPackZipBytes({
+        buildSheet,
+        screenName: selectedScreen.name,
+        accuracyLabel: accuracyStatus.label,
+        wallTemplatePngBytes,
+        dayPngBytes,
+        nightPngBytes,
+        beforeAfterPngBytes,
+      });
+      const ab = new ArrayBuffer(zipBytes.byteLength);
+      new Uint8Array(ab).set(zipBytes);
+      downloadBlob(
+        new Blob([ab], { type: "application/zip" }),
+        generateExportFileName("png").replace(/\.png$/, "-content-pack.zip")
+      );
+    } finally {
+      setExtraExportBusy(null);
+    }
+  };
+
+  const handleDownloadProcurementXlsx = async () => {
+    if (!selectedScreen) return;
+    try {
+      setExtraExportBusy("xlsx");
+      const { buildProcurementXlsxBytes } = await import("@/lib/export/procurementSheet");
+      const bytes = await buildProcurementXlsxBytes({
+        buildSheet,
+        screenName: selectedScreen.name,
+        accuracyLabel: accuracyStatus.label,
+        dealerProfile,
+      });
+      const ab = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(ab).set(bytes);
+      downloadBlob(
+        new Blob([ab], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        generateExportFileName("png").replace(/\.png$/, "-bom.xlsx")
+      );
+    } finally {
+      setExtraExportBusy(null);
+    }
+  };
+
+  const handleDownloadProcurementCsv = async () => {
+    if (!selectedScreen) return;
+    const { buildProcurementCsv } = await import("@/lib/export/procurementSheet");
+    const csv = buildProcurementCsv(buildSheet, selectedScreen.name, accuracyStatus.label);
+    downloadBlob(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      generateExportFileName("png").replace(/\.png$/, "-bom.csv")
+    );
   };
 
   const handleCreateShare = async () => {
@@ -1603,8 +1746,24 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               </div>
             </details>
 
-            {/* QUOTE ORDER 5: ACTIONS (Copy, PDF, Share) */}
-            <section className="space-y-2 pt-1">
+            {/* QUOTE ORDER 5: ACTIONS (Copy, PDF Template Pack, Engineering Exports, Share) */}
+            <section className="space-y-2.5 pt-1">
+              <div className="flex items-center gap-2">
+                <label htmlFor="pdf-template-select" className="text-[13px] text-[var(--text-2)] shrink-0">
+                  PDF format
+                </label>
+                <select
+                  id="pdf-template-select"
+                  value={pdfTemplate}
+                  onChange={(e) => setPdfTemplate(e.target.value as PdfTemplateMode)}
+                  className="flex-1 min-h-[40px] px-2 rounded-[6px] bg-[var(--bg)] border border-[var(--edge)] text-[13px] text-[var(--text)]"
+                >
+                  <option value="summary">Summary (1 page)</option>
+                  <option value="detailed">Detailed Proposal (3-5 pages)</option>
+                  <option value="technical">Technical Pack (CAD + Maps + BOM)</option>
+                </select>
+              </div>
+
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -1640,6 +1799,92 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   <span>Share</span>
                 </button>
               </div>
+
+              {/* Technical CAD / Designer Content Pack / Procurement Downloads */}
+              <details className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] group">
+                <summary className="px-3 min-h-[40px] flex items-center justify-between cursor-pointer text-[13px] font-medium text-[var(--text)] list-none">
+                  <span>CAD elevation, content ZIP &amp; procurement BOM</span>
+                  <ChevronDown className="size-4 text-[var(--text-2)] group-open:rotate-180 transition-transform" strokeWidth={1.5} />
+                </summary>
+                <div className="px-3 pb-3 pt-2 border-t border-[var(--edge)] space-y-2.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleDownloadElevationSvg}
+                      data-testid="export-svg-btn"
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] text-[13px] text-[var(--text)] cursor-pointer"
+                    >
+                      Elevation SVG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadElevationDxf}
+                      data-testid="export-dxf-btn"
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] text-[13px] text-[var(--text)] cursor-pointer"
+                    >
+                      Elevation DXF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!photo || extraExportBusy === "zip"}
+                      onClick={handleDownloadContentPackZip}
+                      data-testid="export-zip-btn"
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] disabled:opacity-40 text-[13px] text-[var(--text)] cursor-pointer"
+                    >
+                      {extraExportBusy === "zip" ? "Packing..." : "Content ZIP"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={extraExportBusy === "xlsx"}
+                      onClick={handleDownloadProcurementXlsx}
+                      data-testid="export-xlsx-btn"
+                      className="min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] disabled:opacity-40 text-[13px] text-[var(--text)] cursor-pointer"
+                    >
+                      {extraExportBusy === "xlsx" ? "Writing..." : "BOM XLSX"}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadProcurementCsv}
+                    data-testid="export-csv-btn"
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--accent)] text-[13px] text-[var(--text)] cursor-pointer"
+                  >
+                    Download BOM CSV
+                  </button>
+
+                  {/* Good / Better / Best Comparison selector */}
+                  <div className="pt-2 border-t border-[var(--edge)] space-y-1">
+                    <span className="text-[13px] font-medium text-[var(--text-2)] block">
+                      Include PDF comparison (Good / Better / Best)
+                    </span>
+                    <div className="space-y-1 max-h-28 overflow-y-auto">
+                      {catalog
+                        .filter((p) => p.id !== activeProduct.id)
+                        .slice(0, 5)
+                        .map((p) => {
+                          const checked = compareProductIds.includes(p.id);
+                          return (
+                            <label key={p.id} className="flex items-center gap-2 text-[13px] text-[var(--text)] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setCompareProductIds((prev) => [...prev.slice(0, 1), p.id]);
+                                  } else {
+                                    setCompareProductIds((prev) => prev.filter((id) => id !== p.id));
+                                  }
+                                }}
+                                className="size-4 accent-[var(--accent)]"
+                              />
+                              <span className="truncate">{p.name}</span>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </div>
+              </details>
 
               {shareInfo && (
                 <div
@@ -2121,6 +2366,82 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 >
                   How these numbers are calculated
                 </Link>
+              </div>
+            </section>
+
+            {/* Dealer Proposal Branding Profile */}
+            <section className="rounded-[6px] border border-[var(--edge)] bg-[var(--bg)] p-3 space-y-2.5 text-[13px]">
+              <h3 className="text-[14px] font-semibold text-[var(--text)]">
+                Dealer proposal profile
+              </h3>
+              <div className="space-y-2">
+                <label className="block space-y-1">
+                  <span className="text-[var(--text-2)] block">Company name</span>
+                  <input
+                    type="text"
+                    value={dealerProfile.companyName}
+                    onChange={(e) => {
+                      const next = { ...dealerProfile, companyName: e.target.value };
+                      setDealerProfile(next);
+                      saveDealerProfile(next);
+                    }}
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[var(--text-2)] block">Contact email / phone</span>
+                  <input
+                    type="text"
+                    value={dealerProfile.contactLine}
+                    onChange={(e) => {
+                      const next = { ...dealerProfile, contactLine: e.target.value };
+                      setDealerProfile(next);
+                      saveDealerProfile(next);
+                    }}
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block space-y-1">
+                    <span className="text-[var(--text-2)] block">Quote #</span>
+                    <input
+                      type="text"
+                      value={dealerProfile.quoteNumber}
+                      onChange={(e) => {
+                        const next = { ...dealerProfile, quoteNumber: e.target.value };
+                        setDealerProfile(next);
+                        saveDealerProfile(next);
+                      }}
+                      className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[var(--text-2)] block">Customer name</span>
+                    <input
+                      type="text"
+                      value={dealerProfile.customerName}
+                      onChange={(e) => {
+                        const next = { ...dealerProfile, customerName: e.target.value };
+                        setDealerProfile(next);
+                        saveDealerProfile(next);
+                      }}
+                      className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-[var(--text-2)] block">Validity / terms</span>
+                  <input
+                    type="text"
+                    value={dealerProfile.termsText}
+                    onChange={(e) => {
+                      const next = { ...dealerProfile, termsText: e.target.value };
+                      setDealerProfile(next);
+                      saveDealerProfile(next);
+                    }}
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)]"
+                  />
+                </label>
               </div>
             </section>
           </div>

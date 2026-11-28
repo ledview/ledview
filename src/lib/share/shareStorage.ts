@@ -2,17 +2,35 @@ import type { MediaAsset, LedScreenConfig } from "@/types/editor";
 import type { BuildSheet } from "@/lib/hardware/build";
 import { stripCostFields } from "@/lib/hardware/distribution";
 import { formatArea, formatDimensionsPair, loadUserSettings } from "@/config/units";
+import { loadDealerProfile } from "@/lib/export/dealerProfile";
 import { renderSceneFrame } from "@/lib/export/exportEngine";
+
+export interface ShareApprovalRecord {
+  decision: "approved" | "changes";
+  name: string;
+  comment: string;
+  submittedAt: string;
+}
 
 export interface SharePayload {
   id: string;
   createdAt: string;
+  expiresAt?: string;
   revoked: boolean;
   title: string;
   scaleBadge?: string;
+  dealerBranding?: {
+    companyName: string;
+    contactLine: string;
+    primaryColorHex: string;
+    logoDataUrl?: string;
+    quoteNumber?: string;
+    validityDate?: string;
+  };
   beforeDataUrl: string;
   afterDayDataUrl: string;
   afterNightDataUrl: string;
+  approval?: ShareApprovalRecord;
   specs: {
     productName: string;
     buildableSize: string;
@@ -131,16 +149,28 @@ export function createShareLink(
 ): SharePayload {
   const id = generateSecureShareId();
   const settings = loadUserSettings();
+  const dealer = loadDealerProfile();
+  const createdMs = Date.now();
+  const expiresAt = new Date(createdMs + 30 * 24 * 60 * 60 * 1000).toISOString();
   const beforeDataUrl = renderVariantToDataUrl(background, screens, "before");
   const afterDayDataUrl = renderVariantToDataUrl(background, screens, "day");
   const afterNightDataUrl = renderVariantToDataUrl(background, screens, "night");
 
   const rawPayload: SharePayload = {
     id,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(createdMs).toISOString(),
+    expiresAt,
     revoked: false,
     title,
     scaleBadge,
+    dealerBranding: {
+      companyName: dealer.companyName,
+      contactLine: dealer.contactLine,
+      primaryColorHex: dealer.primaryColorHex,
+      logoDataUrl: dealer.logoDataUrl,
+      quoteNumber: dealer.quoteNumber,
+      validityDate: dealer.validityDate,
+    },
     beforeDataUrl,
     afterDayDataUrl,
     afterNightDataUrl,
@@ -186,6 +216,18 @@ export function revokeShareLink(id: string): void {
   const all = loadAllShares();
   if (all[id]) {
     all[id].revoked = true;
+    window.localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(all));
+  }
+}
+
+export function recordLocalShareDecision(
+  id: string,
+  approval: ShareApprovalRecord
+): void {
+  if (typeof window === "undefined") return;
+  const all = loadAllShares();
+  if (all[id]) {
+    all[id].approval = approval;
     window.localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(all));
   }
 }
