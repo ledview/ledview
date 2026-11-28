@@ -169,7 +169,7 @@ async function main() {
           isTypical: true,
         },
       };
-      localStorage.setItem("ledview_shares_v1", JSON.stringify([item]));
+      localStorage.setItem("ledview_shares_v1", JSON.stringify({ [item.id]: item }));
     });
     await assertRouteTypographyAndAxe(
       page,

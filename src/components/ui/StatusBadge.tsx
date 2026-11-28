@@ -50,7 +50,7 @@ export function StatusBadge({
     >
       <Icon className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       <span>{label}</span>
-      {detail && <span className="font-normal opacity-90">{detail}</span>}
+      {detail && <span className="font-normal">{detail}</span>}
     </span>
   );
 }

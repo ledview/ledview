@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { getShareById, type SharePayload } from "@/lib/share/shareStorage";
-import { Sun, Moon, MoveHorizontal, ShieldAlert } from "lucide-react";
+import { Sun, Moon, MoveHorizontal, ShieldAlert, CheckCircle2, MessageSquare } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export default function ShareViewPage() {
@@ -11,6 +11,8 @@ export default function ShareViewPage() {
   const [notFound, setNotFound] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "night">("day");
   const [sliderPct, setSliderPct] = useState<number>(65);
+  const [decisionStatus, setDecisionStatus] = useState<"idle" | "approved" | "changes">("idle");
+  const [decisionNote, setDecisionNote] = useState("");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -204,6 +206,53 @@ export default function ShareViewPage() {
                 </span>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Customer Design Decision (No pricing) */}
+        <section className="bg-[var(--surface)] border border-[var(--line)] rounded-[6px] p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[var(--ink)]">
+                Design sign-off
+              </h2>
+              <p className="text-[14px] text-[var(--ink-2)]">
+                Confirm this wall size and placement with your dealer, or request a revision.
+              </p>
+            </div>
+            {decisionStatus !== "idle" && (
+              <StatusBadge
+                tone={decisionStatus === "approved" ? "ok" : "warn"}
+                label={decisionStatus === "approved" ? "Approved" : "Changes requested"}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              aria-label="Comments for dealer"
+              placeholder="Optional note for your dealer (e.g., move 300 mm left)"
+              value={decisionNote}
+              onChange={(e) => setDecisionNote(e.target.value)}
+              className="flex-1 min-h-[40px] h-10 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-2)]"
+            />
+            <button
+              type="button"
+              onClick={() => setDecisionStatus("approved")}
+              className="min-h-[40px] px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90"
+            >
+              <CheckCircle2 className="size-4" strokeWidth={1.5} />
+              <span>Approve this design</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDecisionStatus("changes")}
+              className="min-h-[40px] px-4 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--paper)]"
+            >
+              <MessageSquare className="size-4" strokeWidth={1.5} />
+              <span>Request changes</span>
+            </button>
           </div>
         </section>
       </main>
