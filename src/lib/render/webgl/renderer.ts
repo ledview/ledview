@@ -1048,7 +1048,97 @@ export class WebGL2SceneRenderer {
     }
 
     gl.disable(gl.BLEND);
+    this.recordRenderTelemetry(prepared, viewScale, panOffset, dprX, canvasW, canvasH, photoW, photoH);
     this.recordPerfDraw();
+  }
+
+  private recordRenderTelemetry(
+    prepared: { screen: LedScreenConfig; rec: ScreenGpuRecord }[],
+    viewScale: number,
+    panOffset: Point,
+    dpr: number,
+    canvasW: number,
+    canvasH: number,
+    photoW: number,
+    photoH: number
+  ): void {
+    if (typeof window === "undefined") return;
+    const screenMetrics = prepared.map(({ screen, rec }) => {
+      let minZc = Infinity;
+      let anyNonFinite = false;
+      const cornerStagePts: { x: number; y: number }[] = [];
+
+      for (const w of rec.wings) {
+        const wing = w.wing;
+        const vCount = wing.positions3d.length / 3;
+        const cornerIndices =
+          wing.isScreenSpace
+            ? Array.from({ length: Math.max(0, vCount - 1) }, (_, idx) => idx + 1)
+            : vCount === 4
+            ? [0, 1, 2, 3]
+            : [0, vCount / 2 - 1, vCount - 1, vCount / 2];
+
+        for (let vi = 0; vi < vCount; vi++) {
+          const x = wing.positions3d[vi * 3];
+          const y = wing.positions3d[vi * 3 + 1];
+          const z = wing.positions3d[vi * 3 + 2];
+          let px = x;
+          let py = y;
+          let zc = 1000;
+          if (!wing.isScreenSpace) {
+            const { R, t, K } = wing;
+            const xc = R.r1.x * x + R.r2.x * y + R.r3.x * z + t.x;
+            const yc = R.r1.y * x + R.r2.y * y + R.r3.y * z + t.y;
+            zc = R.r1.z * x + R.r2.z * y + R.r3.z * z + t.z;
+            if (zc < minZc) minZc = zc;
+            const safeZ = Math.abs(zc) < 1e-4 ? (zc >= 0 ? 1e-4 : -1e-4) : zc;
+            px = K.fx * (xc / safeZ) + K.cx + (wing.pinOffsets[vi * 2] ?? 0);
+            py = K.fy * (yc / safeZ) + K.cy + (wing.pinOffsets[vi * 2 + 1] ?? 0);
+          }
+          if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(zc)) {
+            anyNonFinite = true;
+          }
+          if (cornerIndices.includes(vi)) {
+            cornerStagePts.push({
+              x: px * viewScale + panOffset.x,
+              y: py * viewScale + panOffset.y,
+            });
+          }
+        }
+      }
+
+      return {
+        id: screen.id,
+        minCameraDepthMm: Number.isFinite(minZc) ? minZc : 1000,
+        anyNonFinite,
+        boundsPhoto: rec.data.bounds,
+        cornerStagePts,
+        curveLimitedMessage: rec.data.curveLimitedMessage ?? null,
+      };
+    });
+
+    const w = window as unknown as {
+      __ledviewWebglDebug?: {
+        viewScale: number;
+        panOffset: Point;
+        dpr: number;
+        canvasW: number;
+        canvasH: number;
+        photoW: number;
+        photoH: number;
+        screens: typeof screenMetrics;
+      };
+    };
+    w.__ledviewWebglDebug = {
+      viewScale,
+      panOffset,
+      dpr,
+      canvasW,
+      canvasH,
+      photoW,
+      photoH,
+      screens: screenMetrics,
+    };
   }
 
   private recordPerfDraw(): void {

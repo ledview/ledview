@@ -32,4 +32,5 @@ export interface WebGLScreenGeometryData {
     height: number;
   };
   borderPolygon: Point[];
+  curveLimitedMessage?: string | null;
 }

@@ -30,6 +30,7 @@ import {
   clampHandleToPhotoMargin,
   computeReliabilitySummary,
 } from "@/lib/geometry/guards";
+import { stageToPhotoPx, photoToStagePx, type ViewTransform } from "@/lib/camera/viewTransform";
 import { loadCatalog, getProductById, type Product } from "@/lib/hardware/catalog";
 import { computeLightingSimulation } from "@/lib/hardware/lighting";
 
@@ -45,6 +46,8 @@ interface LedScreenProps {
   transformMode?: TransformMode;
   photoWidth: number;
   photoHeight: number;
+  viewTransform?: ViewTransform;
+  isStagePanning?: boolean;
   onCornerDragStart?: (cornerKey: AnyCornerKey, point: Point) => void;
   onCornerDragMove?: (cornerKey: AnyCornerKey, point: Point) => void;
   onCornerDragEnd?: () => void;
@@ -76,6 +79,8 @@ export const LedScreen: React.FC<LedScreenProps> = ({
   transformMode = "move",
   photoWidth,
   photoHeight,
+  viewTransform,
+  isStagePanning = false,
   onCornerDragStart,
   onCornerDragMove,
   onCornerDragEnd,
@@ -166,8 +171,11 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     ]
   );
 
-  // Spatial measurements
-  const bounds = useMemo(() => getGeometryBounds(geometry), [geometry]);
+  // Spatial measurements (using exact cols/rows/camera context matching WebGL)
+  const bounds = useMemo(
+    () => getGeometryBounds(geometry, gridCols, gridRows, camCtx),
+    [geometry, gridCols, gridRows, camCtx]
+  );
   const initialPolygonPoints = useMemo(
     () => getGeometryPolygonPoints(geometry, gridCols, gridRows, camCtx),
     [geometry, gridCols, gridRows, camCtx]
@@ -275,7 +283,7 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     }
 
     // Update bottom badge position directly under the display
-    const liveBounds = getGeometryBounds(liveGeom);
+    const liveBounds = getGeometryBounds(liveGeom, gridCols, gridRows, camCtx);
     if (badgeGroupRef.current) {
       badgeGroupRef.current.position({
         x: Math.round(liveBounds.minX + liveBounds.width / 2 - BADGE_WIDTH / 2),
@@ -321,22 +329,32 @@ export const LedScreen: React.FC<LedScreenProps> = ({
 
   if (!config.visible) return null;
 
-  // 1. Safe whole-screen drag boundary constraint (Screen stays strictly inside photo)
+  // 1. Safe whole-screen drag boundary constraint in Stage coordinates keeping all handles inside visible photo
   const handleGroupDragBound = (pos: Konva.Vector2d): Konva.Vector2d => {
-    const minX = -bounds.minX;
-    const maxX = Math.max(minX, photoWidth - bounds.maxX);
-    const minY = -bounds.minY;
-    const maxY = Math.max(minY, photoHeight - bounds.maxY);
-
+    const scale = viewTransform?.viewScale ?? 1;
+    const pan = viewTransform?.panOffset ?? { x: 0, y: 0 };
+    const localX = (pos.x - pan.x) / scale;
+    const localY = (pos.y - pan.y) / scale;
+    const minDx = -bounds.minX;
+    const maxDx = Math.max(minDx, photoWidth - bounds.maxX);
+    const minDy = -bounds.minY;
+    const maxDy = Math.max(minDy, photoHeight - bounds.maxY);
+    const clampedX = Math.max(minDx, Math.min(maxDx, localX));
+    const clampedY = Math.max(minDy, Math.min(maxDy, localY));
     return {
-      x: Math.max(minX, Math.min(pos.x, maxX)),
-      y: Math.max(minY, Math.min(pos.y, maxY)),
+      x: clampedX * scale + pan.x,
+      y: clampedY * scale + pan.y,
     };
   };
 
-  // 2. Safe corner handle drag boundary constraint (Cannot leave photo by more than 20%)
+  // 2. Safe corner handle drag boundary constraint (Cannot leave photo by more than 10%)
   const handleCornerDragBound = (pos: Konva.Vector2d): Konva.Vector2d => {
-    return clampHandleToPhotoMargin(pos, photoWidth, photoHeight, 0.2);
+    if (!viewTransform) {
+      return clampHandleToPhotoMargin(pos, photoWidth, photoHeight, 0.1);
+    }
+    const photoPt = stageToPhotoPx(pos, viewTransform);
+    const clampedPhoto = clampHandleToPhotoMargin(photoPt, photoWidth, photoHeight, 0.1);
+    return photoToStagePx(clampedPhoto, viewTransform);
   };
 
   // Whole screen live drag move for zero-latency WebGL update
@@ -450,7 +468,8 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     <Group
       ref={groupRef}
       id={config.id}
-      draggable={true}
+      draggable={!isStagePanning}
+      listening={!isStagePanning}
       dragBoundFunc={handleGroupDragBound}
       onClick={(e) => {
         e.cancelBubble = true;
@@ -719,6 +738,7 @@ export const LedScreen: React.FC<LedScreenProps> = ({
             <Group key={`handle-group-${key}`}>
               {/* Draggable Corner / Spine / Arc Handle Circle - High Visibility & Large Hit Area */}
               <Circle
+                name="led-corner-handle"
                 ref={(el) => {
                   handleRefs.current[key] = el;
                 }}

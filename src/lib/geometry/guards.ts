@@ -5,6 +5,7 @@ import type {
   ScaleSource,
   LensSource,
   CameraConfidence,
+  ScreenGeometry,
 } from "../../types/editor";
 import { computeIntrinsics } from "../camera/intrinsics";
 import {
@@ -43,21 +44,191 @@ export function isConvexQuad(corners: CornerPoints): boolean {
 }
 
 /**
- * Clamps a corner handle so it cannot leave the photo by more than `marginRatio` (default 20%).
+ * Clamps a corner handle so it cannot leave the photo by more than `marginRatio` (default 10%).
  */
 export function clampHandleToPhotoMargin(
   pt: Point,
   photoWidth: number,
   photoHeight: number,
-  marginRatio: number = 0.2
+  marginRatio: number = 0.1
 ): Point {
   const minX = -photoWidth * marginRatio;
   const maxX = photoWidth * (1 + marginRatio);
   const minY = -photoHeight * marginRatio;
   const maxY = photoHeight * (1 + marginRatio);
   return {
-    x: Math.max(minX, Math.min(maxX, pt.x)),
-    y: Math.max(minY, Math.min(maxY, pt.y)),
+    x: Math.max(minX, Math.min(maxX, Number.isFinite(pt.x) ? pt.x : photoWidth / 2)),
+    y: Math.max(minY, Math.min(maxY, Number.isFinite(pt.y) ? pt.y : photoHeight / 2)),
+  };
+}
+
+function getAllHandlePointsFromGeometry(geom: ScreenGeometry): Point[] {
+  if (geom.type === "l-shape") {
+    const p = geom.points;
+    return [p.topLeft, p.spineTop, p.topRight, p.bottomRight, p.spineBottom, p.bottomLeft];
+  }
+  if (geom.type === "custom") {
+    if (geom.points && geom.points.length > 0) return geom.points;
+    if (geom.corners) {
+      return [
+        geom.corners.topLeft,
+        geom.corners.topRight,
+        geom.corners.bottomRight,
+        geom.corners.bottomLeft,
+      ];
+    }
+    return [];
+  }
+  const c = geom.corners;
+  return [c.topLeft, c.topRight, c.bottomRight, c.bottomLeft];
+}
+
+function mapGeometryPoints(
+  geom: ScreenGeometry,
+  fn: (pt: Point) => Point
+): ScreenGeometry {
+  if (geom.type === "l-shape") {
+    const p = geom.points;
+    return {
+      ...geom,
+      points: {
+        topLeft: fn(p.topLeft),
+        spineTop: fn(p.spineTop),
+        topRight: fn(p.topRight),
+        bottomRight: fn(p.bottomRight),
+        spineBottom: fn(p.spineBottom),
+        bottomLeft: fn(p.bottomLeft),
+      },
+    };
+  }
+  if (geom.type === "custom") {
+    const pts = (geom.points ?? []).map(fn);
+    const corners = geom.corners
+      ? {
+          topLeft: fn(geom.corners.topLeft),
+          topRight: fn(geom.corners.topRight),
+          bottomRight: fn(geom.corners.bottomRight),
+          bottomLeft: fn(geom.corners.bottomLeft),
+        }
+      : undefined;
+    return { ...geom, points: pts, corners };
+  }
+  const c = geom.corners;
+  return {
+    ...geom,
+    corners: {
+      topLeft: fn(c.topLeft),
+      topRight: fn(c.topRight),
+      bottomRight: fn(c.bottomRight),
+      bottomLeft: fn(c.bottomLeft),
+    },
+  };
+}
+
+/**
+ * Fits a scaled ScreenGeometry proportionally inside `[0, photoW] x [0, photoH]`
+ * (keeping handles within a 4% safe inset inside the photo so aspect ratio holds without flying off-screen).
+ */
+export function fitGeometryHandlesInsidePhoto(
+  geom: ScreenGeometry,
+  photoW: number,
+  photoH: number,
+  marginInsetRatio: number = 0.04
+): ScreenGeometry {
+  const pts = getAllHandlePointsFromGeometry(geom);
+  if (pts.length === 0 || photoW <= 0 || photoH <= 0) return geom;
+
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const insetX = photoW * marginInsetRatio;
+  const insetY = photoH * marginInsetRatio;
+  const availW = Math.max(40, photoW - insetX * 2);
+  const availH = Math.max(40, photoH - insetY * 2);
+  const curW = Math.max(1, maxX - minX);
+  const curH = Math.max(1, maxY - minY);
+
+  const shrink = Math.min(1, availW / curW, availH / curH);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const scaledW = curW * shrink;
+  const scaledH = curH * shrink;
+
+  // Shift center only as much as necessary to stay completely inside the photo frame
+  const targetCx = Math.max(insetX + scaledW / 2, Math.min(photoW - insetX - scaledW / 2, cx));
+  const targetCy = Math.max(insetY + scaledH / 2, Math.min(photoH - insetY - scaledH / 2, cy));
+
+  return mapGeometryPoints(geom, (p) => ({
+    x: Math.round(targetCx + (p.x - cx) * shrink),
+    y: Math.round(targetCy + (p.y - cy) * shrink),
+  }));
+}
+
+/**
+ * Runtime keep-in-view guard:
+ * - Clamps every handle to photo + 10% margin.
+ * - Ensures screen centroid stays inside `[0, photoW] x [0, photoH]`.
+ */
+export function guardGeometryInPhoto(
+  geom: ScreenGeometry,
+  photoW: number,
+  photoH: number
+): { geometry: ScreenGeometry; adjusted: boolean } {
+  if (photoW <= 0 || photoH <= 0) return { geometry: geom, adjusted: false };
+  const pts = getAllHandlePointsFromGeometry(geom);
+  if (pts.length === 0) return { geometry: geom, adjusted: false };
+
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const p of pts) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      return { geometry: fitGeometryHandlesInsidePhoto(geom, photoW, photoH), adjusted: true };
+    }
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const marginX = photoW * 0.0;
+  const marginY = photoH * 0.0;
+  const outOfMargin =
+    minX < -marginX ||
+    maxX > photoW + marginX ||
+    minY < -marginY ||
+    maxY > photoH + marginY;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const centerOutside = cx < 0 || cx > photoW || cy < 0 || cy > photoH;
+
+  if (!outOfMargin && !centerOutside) {
+    return { geometry: geom, adjusted: false };
+  }
+
+  // First translate cleanly back inside [0..photoW] x [0..photoH] if span fits, otherwise fit proportionally
+  if (maxX - minX <= photoW && maxY - minY <= photoH) {
+    const dx = minX < 0 ? -minX : maxX > photoW ? photoW - maxX : 0;
+    const dy = minY < 0 ? -minY : maxY > photoH ? photoH - maxY : 0;
+    const translated = mapGeometryPoints(geom, (p) => ({
+      x: Math.max(0, Math.min(photoW, Math.round(p.x + dx))),
+      y: Math.max(0, Math.min(photoH, Math.round(p.y + dy))),
+    }));
+    return { geometry: translated, adjusted: true };
+  }
+
+  return {
+    geometry: fitGeometryHandlesInsidePhoto(geom, photoW, photoH, 0.04),
+    adjusted: true,
   };
 }
 
@@ -172,6 +343,7 @@ export function computeReliabilitySummary(
       const pose = solvePlanePose(geom.corners, widthMm, heightMm, K, {
         useRecoveredAspect: true,
         hasExtraPoints,
+        lockFocal: lensSource !== "assumed",
         cabinetMm: product.cabinetMm,
       });
       cameraConfidence = pose.confidence;

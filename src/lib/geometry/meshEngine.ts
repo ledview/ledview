@@ -69,7 +69,11 @@ export function generateMeshForGeometry(
         8,
         geom.radiusMm,
         cylH,
-        geom.wrapAngleDeg ?? 0
+        geom.wrapAngleDeg ?? 0,
+        camCtx?.imageWidthPx,
+        camCtx?.imageHeightPx,
+        camCtx?.focal35mm,
+        camCtx?.lensSource
       );
     }
 
@@ -136,7 +140,12 @@ export function getGeometryPolygonPoints(
 /**
  * Calculates the bounding box of any ScreenGeometry.
  */
-export function getGeometryBounds(geom: ScreenGeometry): {
+export function getGeometryBounds(
+  geom: ScreenGeometry,
+  cols?: number,
+  rows?: number,
+  camCtx?: MeshCameraContext
+): {
   minX: number;
   minY: number;
   maxX: number;
@@ -162,8 +171,8 @@ export function getGeometryBounds(geom: ScreenGeometry): {
     return getQuadBounds(geom.corners);
   }
 
-  // For curved or cylindrical, compute from boundary vertices
-  const mesh = generateMeshForGeometry(geom);
+  // For curved or cylindrical, compute from boundary vertices with real context
+  const mesh = generateMeshForGeometry(geom, cols, rows, camCtx?.cabW, camCtx?.cabH, camCtx);
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;

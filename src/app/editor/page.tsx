@@ -49,6 +49,8 @@ export default function EditorPage() {
     exportProgress,
     isAnimated,
     error,
+    notice,
+    clearNotice,
     hasActiveVideo,
     transformMode,
     setTransformMode,
@@ -467,6 +469,35 @@ export default function EditorPage() {
             </button>
           )}
 
+          {notice && (
+            <div
+              data-testid="keep-in-view-notice"
+              className="min-h-[40px] text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] px-3 py-1 rounded-[6px] flex items-center gap-2"
+            >
+              <span>{notice.message}</span>
+              {notice.canUndo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    undo();
+                    clearNotice();
+                  }}
+                  className="text-[var(--accent)] underline font-semibold cursor-pointer"
+                >
+                  Undo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearNotice}
+                aria-label="Dismiss notice"
+                className="text-[var(--text-2)] hover:text-[var(--text)]"
+              >
+                <X className="size-3.5" strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+
           <AccountButton />
 
           <ExportButton
@@ -506,6 +537,7 @@ export default function EditorPage() {
           onScaleScreen={scaleScreen}
           onUpdateCurveIntensity={updateCurveIntensity}
           onRemoveScreen={removeLedScreen}
+          onResetScreen={resetScreenPerspective}
           transformMode={transformMode}
           onSetTransformMode={setTransformMode}
           hasActiveVideo={hasActiveVideo}

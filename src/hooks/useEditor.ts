@@ -52,6 +52,8 @@ import {
   isConvexQuad,
   clampHandleToPhotoMargin,
   clampPhysicalSpecToMinCabinet,
+  fitGeometryHandlesInsidePhoto,
+  guardGeometryInPhoto,
 } from "@/lib/geometry/guards";
 import { loadCatalog, getProductById } from "@/lib/hardware/catalog";
 
@@ -184,6 +186,7 @@ export function useEditor() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; canUndo?: boolean } | null>(null);
 
   // 50-step Undo / Redo history stack for screens
   const historyPastRef = useRef<LedScreenConfig[][]>([]);
@@ -265,25 +268,38 @@ export function useEditor() {
 
   const [transformMode, setTransformMode] = useState<TransformMode>("move");
 
-  // Add a new LED screen with optional initial shape type & cascaded positioning
-  const addLedScreen = useCallback((shapeType: ScreenShapeType = "flat") => {
-    const bgWidth = background ? background.width : 1280;
-    const bgHeight = background ? background.height : 720;
+  // Add a new LED screen centered safely in viewport / photo, chord ~35% of photo width
+  const addLedScreen = useCallback(
+    (shapeType: ScreenShapeType = "flat", viewportCenterPhoto?: Point) => {
+      const bgWidth = background ? background.width : 1280;
+      const bgHeight = background ? background.height : 720;
 
-    const screenWidth = Math.round(bgWidth * 0.35);
-    const screenHeight = Math.round(screenWidth * (9 / 16));
+      const defaultProduct = getProductById(loadCatalog(), "typical-indoor-p195");
+      const defCols = Math.max(1, Math.round(4000 / defaultProduct.cabinetMm.w));
+      const defRows = Math.max(1, Math.round(2250 / defaultProduct.cabinetMm.h));
+      const productAspect =
+        (defCols * defaultProduct.cabinetMm.w) / Math.max(1, defRows * defaultProduct.cabinetMm.h);
 
-    // Staggered cascade so new screens do not cover existing ones
-    const count = screens.length;
-    const staggerX = (count % 5) * 40 - (count > 0 ? 0 : 40);
-    const staggerY = (count % 5) * 30 - (count > 0 ? 0 : 30);
-    const centerX = Math.round(bgWidth / 2) + staggerX;
-    const centerY = Math.round(bgHeight / 2) + staggerY;
+      const screenWidth = Math.round(bgWidth * 0.35);
+      const screenHeight = Math.max(40, Math.round(screenWidth / productAspect));
 
-    const newId = `screen-${Date.now()}`;
-    const defaultCorners = createDefaultCorners(centerX, centerY, screenWidth, screenHeight);
-    const baseGeom = createQuadGeometry(defaultCorners);
-    const initialGeom = shapeType === "flat" ? baseGeom : convertScreenGeometry(baseGeom, shapeType);
+      const count = screens.length;
+      const staggerX = (count % 5) * 32 - (count > 0 ? 0 : 0);
+      const staggerY = (count % 5) * 24 - (count > 0 ? 0 : 0);
+      const baseCx = viewportCenterPhoto
+        ? Math.max(screenWidth / 2 + 16, Math.min(bgWidth - screenWidth / 2 - 16, viewportCenterPhoto.x))
+        : Math.round(bgWidth / 2);
+      const baseCy = viewportCenterPhoto
+        ? Math.max(screenHeight / 2 + 16, Math.min(bgHeight - screenHeight / 2 - 16, viewportCenterPhoto.y))
+        : Math.round(bgHeight / 2);
+      const centerX = Math.round(baseCx + staggerX);
+      const centerY = Math.round(baseCy + staggerY);
+
+      const newId = `screen-${Date.now()}`;
+      const defaultCorners = createDefaultCorners(centerX, centerY, screenWidth, screenHeight);
+      const baseGeom = createQuadGeometry(defaultCorners);
+      const converted = shapeType === "flat" ? baseGeom : convertScreenGeometry(baseGeom, shapeType);
+      const initialGeom = fitGeometryHandlesInsidePhoto(converted, bgWidth, bgHeight, 0.04);
 
     const shapeNames: Record<ScreenShapeType, string> = {
       flat: "Standard Screen",
@@ -333,7 +349,12 @@ export function useEditor() {
     setScreens((prev) =>
       prev.map((screen) => {
         if (screen.id !== id) return screen;
-        const newGeom = rotateGeometry(screen.geometry, deltaAngle);
+        let newGeom = rotateGeometry(screen.geometry, deltaAngle);
+        const bg = backgroundRef.current;
+        if (bg) {
+          const guarded = guardGeometryInPhoto(newGeom, bg.width, bg.height);
+          newGeom = guarded.geometry;
+        }
         return {
           ...screen,
           geometry: newGeom,
@@ -348,7 +369,12 @@ export function useEditor() {
     setScreens((prev) =>
       prev.map((screen) => {
         if (screen.id !== id) return screen;
-        const newGeom = scaleGeometry(screen.geometry, factor);
+        let newGeom = scaleGeometry(screen.geometry, factor);
+        const bg = backgroundRef.current;
+        if (bg) {
+          const guarded = guardGeometryInPhoto(newGeom, bg.width, bg.height);
+          newGeom = guarded.geometry;
+        }
         const currentSpec = screen.physicalSpec || {
           widthMm: 4000,
           heightMm: 2250,
@@ -385,9 +411,15 @@ export function useEditor() {
     setScreens((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
+        let nextGeom = convertScreenGeometry(s.geometry, newShape);
+        const bg = backgroundRef.current;
+        if (bg) {
+          const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+          nextGeom = guarded.geometry;
+        }
         return {
           ...s,
-          geometry: convertScreenGeometry(s.geometry, newShape),
+          geometry: nextGeom,
         };
       })
     );
@@ -524,18 +556,30 @@ export function useEditor() {
       setScreens((prev) =>
         prev.map((s) => {
           if (s.id !== id) return s;
+          const bg = backgroundRef.current;
+          const boundedPoint = bg
+            ? clampHandleToPhotoMargin(point, bg.width, bg.height, 0.1)
+            : point;
 
           if (s.geometry.type === "l-shape") {
             const lKey = cornerKey as LShapeCornerKey;
+            let nextGeom: typeof s.geometry = {
+              ...s.geometry,
+              points: {
+                ...s.geometry.points,
+                [lKey]: boundedPoint,
+              },
+            };
+            if (bg) {
+              const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+              nextGeom = guarded.geometry as typeof s.geometry;
+              if (guarded.adjusted) {
+                setNotice({ message: "Screen kept inside the photo frame.", canUndo: true });
+              }
+            }
             return {
               ...s,
-              geometry: {
-                ...s.geometry,
-                points: {
-                  ...s.geometry.points,
-                  [lKey]: point,
-                },
-              },
+              geometry: nextGeom,
             };
           }
 
@@ -545,13 +589,21 @@ export function useEditor() {
               ? parseInt(cornerKey.replace("custom-", ""), 10)
               : -1;
             if (idx >= 0 && idx < currentPoints.length) {
-              currentPoints[idx] = point;
+              currentPoints[idx] = boundedPoint;
+              let nextGeom: typeof s.geometry = {
+                type: "custom",
+                points: currentPoints,
+              };
+              if (bg) {
+                const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+                nextGeom = guarded.geometry as typeof s.geometry;
+                if (guarded.adjusted) {
+                  setNotice({ message: "Screen kept inside the photo frame.", canUndo: true });
+                }
+              }
               return {
                 ...s,
-                geometry: {
-                  ...s.geometry,
-                  points: currentPoints,
-                },
+                geometry: nextGeom,
               };
             }
             return s;
@@ -559,10 +611,6 @@ export function useEditor() {
 
           const qKey = cornerKey as CornerKey;
           const currentCorners = getScreenCorners(s.geometry);
-          const bg = backgroundRef.current;
-          const boundedPoint = bg
-            ? clampHandleToPhotoMargin(point, bg.width, bg.height, 0.2)
-            : point;
           const nextCorners = {
             ...currentCorners,
             [qKey]: boundedPoint,
@@ -573,12 +621,20 @@ export function useEditor() {
           ) {
             return s;
           }
+          let nextGeom: typeof s.geometry = {
+            ...s.geometry,
+            corners: nextCorners,
+          };
+          if (bg) {
+            const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+            nextGeom = guarded.geometry as typeof s.geometry;
+            if (guarded.adjusted) {
+              setNotice({ message: "Screen kept inside the photo frame.", canUndo: true });
+            }
+          }
           return {
             ...s,
-            geometry: {
-              ...s.geometry,
-              corners: nextCorners,
-            },
+            geometry: nextGeom,
           };
         })
       );
@@ -590,38 +646,41 @@ export function useEditor() {
     setScreens((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
+        const bg = backgroundRef.current;
 
+        let nextGeom = s.geometry;
         if (s.geometry.type === "l-shape") {
-          return {
-            ...s,
-            geometry: {
-              ...s.geometry,
-              points: translateLShapePoints(s.geometry.points, dx, dy),
-            },
+          nextGeom = {
+            ...s.geometry,
+            points: translateLShapePoints(s.geometry.points, dx, dy),
           };
-        }
-
-        if (s.geometry.type === "custom") {
+        } else if (s.geometry.type === "custom") {
           const currentPoints = s.geometry.points || [];
-          return {
-            ...s,
-            geometry: {
-              ...s.geometry,
-              points: currentPoints.map((p) => ({
-                x: Math.round(p.x + dx),
-                y: Math.round(p.y + dy),
-              })),
-            },
+          nextGeom = {
+            ...s.geometry,
+            points: currentPoints.map((p) => ({
+              x: Math.round(p.x + dx),
+              y: Math.round(p.y + dy),
+            })),
           };
-        }
-
-        const currentCorners = getScreenCorners(s.geometry);
-        return {
-          ...s,
-          geometry: {
+        } else {
+          const currentCorners = getScreenCorners(s.geometry);
+          nextGeom = {
             ...s.geometry,
             corners: translateCorners(currentCorners, dx, dy),
-          },
+          };
+        }
+
+        if (bg) {
+          const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+          nextGeom = guarded.geometry;
+          if (guarded.adjusted) {
+            setNotice({ message: "Screen moved back inside the site photo.", canUndo: true });
+          }
+        }
+        return {
+          ...s,
+          geometry: nextGeom,
         };
       })
     );
@@ -665,6 +724,10 @@ export function useEditor() {
 
             if (Math.abs(factorX - 1) > 0.001 || Math.abs(factorY - 1) > 0.001) {
               newGeom = scaleGeometryAxes(s.geometry, factorX, factorY);
+              const bg = backgroundRef.current;
+              if (bg) {
+                newGeom = fitGeometryHandlesInsidePhoto(newGeom, bg.width, bg.height, 0.04);
+              }
             }
           }
 
@@ -689,46 +752,31 @@ export function useEditor() {
     setScreens((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
-        const bounds = getGeometryBounds(s.geometry);
-        const centerX = bounds.minX + bounds.width / 2;
-        const centerY = bounds.minY + bounds.height / 2;
-
-        if (s.geometry.type === "l-shape") {
-          const spineX = centerX;
-          return {
-            ...s,
-            geometry: {
-              type: "l-shape",
-              points: {
-                topLeft: { x: bounds.minX, y: bounds.minY },
-                spineTop: { x: spineX, y: bounds.minY },
-                topRight: { x: bounds.maxX, y: bounds.minY },
-                bottomRight: { x: bounds.maxX, y: bounds.maxY },
-                spineBottom: { x: spineX, y: bounds.maxY },
-                bottomLeft: { x: bounds.minX, y: bounds.maxY },
-              },
-              splitRatio: 0.5,
-            },
-          };
-        }
-
-        if (s.geometry.type === "custom") {
-          return {
-            ...s,
-            geometry: {
-              type: "custom",
-              points: createQuadPreset(bounds),
-            },
-          };
-        }
-
-        const defaultCorners = createDefaultCorners(centerX, centerY, bounds.width, bounds.height);
+        const bg = backgroundRef.current;
+        const bgW = bg?.width ?? 1280;
+        const bgH = bg?.height ?? 720;
+        const prod = getProductById(loadCatalog(), s.productId);
+        const wMm = s.physicalSpec?.widthMm ?? 4000;
+        const hMm = s.physicalSpec?.heightMm ?? 2250;
+        const cols = Math.max(1, Math.round(wMm / prod.cabinetMm.w));
+        const rows = Math.max(1, Math.round(hMm / prod.cabinetMm.h));
+        const aspect = (cols * prod.cabinetMm.w) / Math.max(1, rows * prod.cabinetMm.h);
+        const resetW = Math.round(bgW * 0.35);
+        const resetH = Math.max(40, Math.round(resetW / aspect));
+        const cx = Math.round(bgW / 2);
+        const cy = Math.round(bgH / 2);
+        const defaultCorners = createDefaultCorners(cx, cy, resetW, resetH);
+        const baseQuad = createQuadGeometry(defaultCorners);
+        const shape = s.geometry.type === "quadrilateral" ? "flat" : s.geometry.type;
+        const nextGeom = fitGeometryHandlesInsidePhoto(
+          shape === "flat" ? baseQuad : convertScreenGeometry(baseQuad, shape),
+          bgW,
+          bgH,
+          0.04
+        );
         return {
           ...s,
-          geometry: {
-            ...s.geometry,
-            corners: defaultCorners,
-          },
+          geometry: nextGeom,
         };
       })
     );
@@ -1125,6 +1173,8 @@ export function useEditor() {
     exportProgress,
     isAnimated,
     error,
+    notice,
+    clearNotice: () => setNotice(null),
     hasActiveVideo,
     transformMode,
     setTransformMode,

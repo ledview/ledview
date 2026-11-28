@@ -3,7 +3,7 @@ import type { ScreenGeometry } from "../../../types/geometry";
 import { computeIntrinsics, type CameraIntrinsics } from "../../camera/intrinsics";
 import { solveLCornerPose, solvePlanePose } from "../../camera/planePose";
 import { projectPoint, type RotationMatrix, type Vec3 } from "../../camera/project";
-import { computeArcSpec, type ArcDirection } from "../../geometry/arcMath";
+import { solveSafeCurvedArcPose } from "../../geometry/curvedPose";
 import { getGeometryBounds, getGeometryPolygonPoints } from "../../geometry/meshEngine";
 import type { WebGLScreenGeometryData, WebGLWingMesh } from "./types";
 
@@ -98,57 +98,27 @@ function buildCurvedWing(
   cabW: number,
   cabH: number,
   K: CameraIntrinsics,
-  lockFocal: boolean
-): WebGLWingMesh {
-  const { corners } = geom;
-  const arcLengthMm = cols * cabW;
-  const rawIntensity = geom.curveIntensity ?? -35;
-  const effectiveDirection: ArcDirection =
-    geom.arcDirection ??
-    (geom.curveMode === "outside"
-      ? "convex"
-      : geom.curveMode === "inside"
-      ? "concave"
-      : rawIntensity > 0
-      ? "convex"
-      : "concave");
-
-  const absInt = Math.max(1, Math.min(100, Math.abs(rawIntensity)));
-  const radiusMm =
-    geom.radiusMm && geom.radiusMm > 100
-      ? geom.radiusMm
-      : Math.max(arcLengthMm / Math.PI, (arcLengthMm * 2.5) / (absInt / 25));
-
-  const arc = computeArcSpec({
-    arcLengthMm,
+  focal35mm?: number,
+  lensSource?: LensSource
+): { wing: WebGLWingMesh; limitMessage: string | null } {
+  const safe = solveSafeCurvedArcPose({
+    corners: geom.corners,
+    cols,
     rows,
     cabW,
     cabH,
-    radiusMm,
-    direction: effectiveDirection,
+    requestedRadiusMm: geom.radiusMm,
+    curveIntensity: geom.curveIntensity,
+    direction: geom.arcDirection,
+    curveMode: geom.curveMode,
+    imageWidthPx: K.imageWidthPx,
+    imageHeightPx: K.imageHeightPx,
+    focal35mm: focal35mm ?? K.focal35mm,
+    lensSource: lensSource ?? K.lensSource,
+    intrinsics: K,
   });
 
-  const solved = solvePlanePose(corners, arc.chordWidthMm, arc.wallHeightMm, K, {
-    useRecoveredAspect: true,
-    lockFocal,
-  });
-
-  const chordW = solved.refWidthMm;
-  const chordH = solved.refHeightMm;
-
-  const halfChord = arc.chordWidthMm / 2;
-  const xLeft = chordW / 2 - halfChord;
-  const xRight = chordW / 2 + halfChord;
-
-  const projTL = projectPoint({ x: xLeft, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projTR = projectPoint({ x: xRight, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
-  const projBR = projectPoint({ x: xRight, y: 0, z: 0 }, solved.K, solved.R, solved.t);
-  const projBL = projectPoint({ x: xLeft, y: 0, z: 0 }, solved.K, solved.R, solved.t);
-
-  const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
-  const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };
-  const dBR = { x: corners.bottomRight.x - projBR.x, y: corners.bottomRight.y - projBR.y };
-  const dBL = { x: corners.bottomLeft.x - projBL.x, y: corners.bottomLeft.y - projBL.y };
+  const { arc, pose: solved, effectiveDirection, chordW, chordH, dTL, dTR, dBR, dBL } = safe;
 
   // With K[R|t] perspective projection in vertex shader, 1 vertical row is exact for cylinder walls;
   // only horizontal arc columns need smooth tessellation (24..64).
@@ -220,14 +190,17 @@ function buildCurvedWing(
   }
 
   return {
-    positions3d,
-    normals3d,
-    uvs,
-    pinOffsets,
-    indices,
-    K: solved.K,
-    R: solved.R,
-    t: solved.t,
+    wing: {
+      positions3d,
+      normals3d,
+      uvs,
+      pinOffsets,
+      indices,
+      K: solved.K,
+      R: solved.R,
+      t: solved.t,
+    },
+    limitMessage: safe.limitMessage,
   };
 }
 
@@ -240,15 +213,60 @@ function buildCylindricalWing(
 ): WebGLWingMesh {
   const { corners } = geom;
   const clamped = Math.max(5, Math.min(100, Math.abs(geom.curveIntensity ?? 45)));
-  const maxPhi = ((30 + (clamped / 100) * 60) * Math.PI) / 180;
+  const maxPhi = Math.PI / 2;
   const R = geom.radiusMm && geom.radiusMm > 50 ? geom.radiusMm : 600;
-  const chordW = 2 * R * Math.sin(maxPhi);
-  const heightMm = Math.max(500, rows * cabH);
+  const chordW = 2 * R;
+  const heightMm = Math.max(100, rows * cabH);
 
   const solved = solvePlanePose(corners, chordW, heightMm, K, {
-    useRecoveredAspect: false,
+    useRecoveredAspect: true,
     lockFocal,
   });
+
+  const chordH = solved.refHeightMm;
+  const projTL = projectPoint({ x: 0, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
+  const projTR = projectPoint({ x: chordW, y: chordH, z: 0 }, solved.K, solved.R, solved.t);
+  const projBR = projectPoint({ x: chordW, y: 0, z: 0 }, solved.K, solved.R, solved.t);
+  const projBL = projectPoint({ x: 0, y: 0, z: 0 }, solved.K, solved.R, solved.t);
+
+  const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
+  const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };
+  const dBR = { x: corners.bottomRight.x - projBR.x, y: corners.bottomRight.y - projBR.y };
+  const dBL = { x: corners.bottomLeft.x - projBL.x, y: corners.bottomLeft.y - projBL.y };
+
+  const cornerSpanW = Math.max(
+    1,
+    Math.hypot(corners.topRight.x - corners.topLeft.x, corners.topRight.y - corners.topLeft.y)
+  );
+  const cornerSpanH = Math.max(
+    1,
+    Math.hypot(corners.bottomLeft.x - corners.topLeft.x, corners.bottomLeft.y - corners.topLeft.y)
+  );
+  let effBulgeScale = Math.min(
+    0.35,
+    (Math.max(50, Math.abs(solved.t.z) * 0.22)) / Math.max(1, R),
+    (chordH * 0.25) / Math.max(1, R)
+  );
+
+  for (let shrinkPass = 0; shrinkPass < 5; shrinkPass++) {
+    const midPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: R * effBulgeScale }, solved.K, solved.R, solved.t);
+    const midPinX = (dTL.x + dTR.x + dBR.x + dBL.x) * 0.25;
+    const midPinY = (dTL.y + dTR.y + dBR.y + dBL.y) * 0.25;
+    const flatMidPt = projectPoint({ x: chordW / 2, y: chordH / 2, z: 0 }, solved.K, solved.R, solved.t);
+    const dispX = Math.abs((midPt.x + midPinX) - (flatMidPt.x + midPinX));
+    const dispY = Math.abs((midPt.y + midPinY) - (flatMidPt.y + midPinY));
+    const midZc = solved.R.r1.z * (chordW / 2) + solved.R.r2.z * (chordH / 2) + solved.R.r3.z * (R * effBulgeScale) + solved.t.z;
+    if (
+      Number.isFinite(dispX) &&
+      Number.isFinite(dispY) &&
+      dispX <= cornerSpanW * 0.2 &&
+      dispY <= cornerSpanH * 0.16 &&
+      midZc > Math.max(80, Math.abs(solved.t.z) * 0.15)
+    ) {
+      break;
+    }
+    effBulgeScale *= 0.5;
+  }
 
   const uSegs = Math.min(64, Math.max(24, Math.round(clamped / 2)));
   const vertCount = (uSegs + 1) * 2;
@@ -260,12 +278,12 @@ function buildCylindricalWing(
 
   for (let row = 0; row <= 1; row++) {
     const v = row;
-    const y = (1 - v) * solved.refHeightMm;
+    const y = (1 - v) * chordH;
     for (let i = 0; i <= uSegs; i++) {
       const u = i / uSegs;
       const phi = (u * 2 - 1) * maxPhi;
       const x = chordW / 2 + R * Math.sin(phi);
-      const z = R * (Math.cos(phi) - Math.cos(maxPhi));
+      const z = R * effBulgeScale * Math.cos(phi);
 
       const idx = row * (uSegs + 1) + i;
       positions3d[idx * 3] = x;
@@ -278,6 +296,17 @@ function buildCylindricalWing(
 
       uvs[idx * 2] = u;
       uvs[idx * 2 + 1] = v;
+
+      pinOffsets[idx * 2] =
+        (1 - u) * (1 - v) * dTL.x +
+        u * (1 - v) * dTR.x +
+        u * v * dBR.x +
+        (1 - u) * v * dBL.x;
+      pinOffsets[idx * 2 + 1] =
+        (1 - u) * (1 - v) * dTL.y +
+        u * (1 - v) * dTR.y +
+        u * v * dBR.y +
+        (1 - u) * v * dBL.y;
     }
   }
 
@@ -401,10 +430,13 @@ export function buildWebGLScreenGeometry(
   const heightMm = Math.max(100, rows * cabH);
 
   let wings: WebGLWingMesh[] = [];
+  let curveLimitedMessage: string | null = null;
   if (geometry.type === "flat" || geometry.type === "quadrilateral") {
     wings = [buildQuadWing(geometry.corners, widthMm, heightMm, K, 0, 1, lockFocal)];
   } else if (geometry.type === "curved") {
-    wings = [buildCurvedWing(geometry, cols, rows, cabW, cabH, K, lockFocal)];
+    const res = buildCurvedWing(geometry, cols, rows, cabW, cabH, K, focal35mm, lensSource);
+    wings = [res.wing];
+    curveLimitedMessage = res.limitMessage;
   } else if (geometry.type === "cylindrical") {
     wings = [buildCylindricalWing(geometry, rows, cabH, K, lockFocal)];
   } else if (geometry.type === "l-shape") {
@@ -455,14 +487,15 @@ export function buildWebGLScreenGeometry(
     wings = [buildCustomScreenSpaceWing(pts, K)];
   }
 
-  const flatPts = getGeometryPolygonPoints(geometry, cols, rows, {
+  const camCtx = {
     imageWidthPx: photoWidth,
     imageHeightPx: photoHeight,
     focal35mm,
     lensSource,
     cabW,
     cabH,
-  });
+  };
+  const flatPts = getGeometryPolygonPoints(geometry, cols, rows, camCtx);
   const borderPolygon: Point[] = [];
   for (let i = 0; i < flatPts.length; i += 2) {
     borderPolygon.push({ x: flatPts[i], y: flatPts[i + 1] });
@@ -470,7 +503,8 @@ export function buildWebGLScreenGeometry(
 
   return {
     wings,
-    bounds: getGeometryBounds(geometry),
+    bounds: getGeometryBounds(geometry, cols, rows, camCtx),
     borderPolygon,
+    curveLimitedMessage,
   };
 }

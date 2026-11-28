@@ -15,6 +15,7 @@
     "test:e2e:phase3": "node scripts/e2e-phase3.mjs",
     "test:e2e:phase5": "node scripts/e2e-phase5.mjs",
     "test:e2e:crossbrowser": "node scripts/e2e-crossbrowser.mjs",
+    "test:shapes": "node scripts/test-shapes.mjs",
     "test:golden": "node scripts/golden.mjs",
     "golden:update": "node scripts/golden.mjs --update",
     "diag:camera": "node scripts/diag-camera.mjs",

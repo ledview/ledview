@@ -1,9 +1,9 @@
 import type { Point, CornerPoints, LensSource } from "../../types/editor";
 import type { DeformableMesh, CurveMode } from "../../types/geometry";
-import { computeIntrinsics, type CameraIntrinsics } from "../camera/intrinsics";
-import { solvePlanePose } from "../camera/planePose";
+import { type CameraIntrinsics } from "../camera/intrinsics";
 import { projectPoint, type RotationMatrix, type Vec3 } from "../camera/project";
-import { computeArcSpec, type ArcDirection } from "./arcMath";
+import { type ArcDirection } from "./arcMath";
+import { solveSafeCurvedArcPose } from "./curvedPose";
 
 export interface ArcProjectedMeshOptions {
   corners: CornerPoints;
@@ -43,62 +43,34 @@ export function generateArcProjectedMesh(opts: ArcProjectedMeshOptions): Deforma
   const cabW = Math.max(50, opts.cabW ?? 500);
   const cabH = Math.max(50, opts.cabH ?? 500);
 
-  const arcLengthMm = cols * cabW;
-  const rawIntensity = opts.curveIntensity ?? -35;
-  const effectiveDirection: ArcDirection =
-    opts.direction ??
-    (opts.curveMode === "outside" ? "convex" : opts.curveMode === "inside" ? "concave" : rawIntensity > 0 ? "convex" : "concave");
-
-  // If radiusMm not explicitly given, derive a clean physical radius from intensity (2m..20m)
-  const absInt = Math.max(1, Math.min(100, Math.abs(rawIntensity)));
-  const radiusMm =
-    opts.radiusMm && opts.radiusMm > 100
-      ? opts.radiusMm
-      : Math.max(arcLengthMm / Math.PI, (arcLengthMm * 2.5) / (absInt / 25));
-
-  const arc = computeArcSpec({
-    arcLengthMm,
+  const solvedCurved = solveSafeCurvedArcPose({
+    corners,
+    cols,
     rows,
     cabW,
     cabH,
-    radiusMm,
-    direction: effectiveDirection,
+    requestedRadiusMm: opts.radiusMm,
+    curveIntensity: opts.curveIntensity,
+    direction: opts.direction,
+    curveMode: opts.curveMode,
+    imageWidthPx: opts.imageWidthPx,
+    imageHeightPx: opts.imageHeightPx,
+    focal35mm: opts.focal35mm,
+    lensSource: opts.lensSource,
+    intrinsics: opts.intrinsics,
   });
 
-  // Use real photo dimensions & lens intrinsics when available for rock-solid drag stability
-  const estImgW =
-    opts.imageWidthPx && opts.imageWidthPx > 0
-      ? opts.imageWidthPx
-      : Math.max(1600, corners.topRight.x * 1.25, corners.bottomRight.x * 1.25);
-  const estImgH =
-    opts.imageHeightPx && opts.imageHeightPx > 0
-      ? opts.imageHeightPx
-      : Math.max(900, corners.bottomLeft.y * 1.25, corners.bottomRight.y * 1.25);
-  const K =
-    opts.intrinsics ??
-    computeIntrinsics(estImgW, estImgH, opts.focal35mm ?? 26, opts.lensSource ?? "assumed");
-  const solvedPose = opts.pose
-    ? { ...opts.pose, refWidthMm: arc.chordWidthMm, refHeightMm: arc.wallHeightMm }
-    : solvePlanePose(corners, arc.chordWidthMm, arc.wallHeightMm, K, {
-        useRecoveredAspect: true,
-        lockFocal: opts.lensSource === "exif" || opts.lensSource === "vanishing_lines",
-      });
-
-  const chordW = solvedPose.refWidthMm;
-  const chordH = solvedPose.refHeightMm;
-
-  // Compute true endpoint pinning offsets so (u=0,1; v=0,1) always sit on user corner handles
-  const halfChord = arc.chordWidthMm / 2;
-  const xLeft = chordW / 2 - halfChord;
-  const xRight = chordW / 2 + halfChord;
-  const projTL = projectPoint({ x: xLeft, y: chordH, z: 0 }, solvedPose.K, solvedPose.R, solvedPose.t);
-  const projTR = projectPoint({ x: xRight, y: chordH, z: 0 }, solvedPose.K, solvedPose.R, solvedPose.t);
-  const projBR = projectPoint({ x: xRight, y: 0, z: 0 }, solvedPose.K, solvedPose.R, solvedPose.t);
-  const projBL = projectPoint({ x: xLeft, y: 0, z: 0 }, solvedPose.K, solvedPose.R, solvedPose.t);
-  const dTL = { x: corners.topLeft.x - projTL.x, y: corners.topLeft.y - projTL.y };
-  const dTR = { x: corners.topRight.x - projTR.x, y: corners.topRight.y - projTR.y };
-  const dBR = { x: corners.bottomRight.x - projBR.x, y: corners.bottomRight.y - projBR.y };
-  const dBL = { x: corners.bottomLeft.x - projBL.x, y: corners.bottomLeft.y - projBL.y };
+  const {
+    arc,
+    pose: solvedPose,
+    effectiveDirection,
+    chordW,
+    chordH,
+    dTL,
+    dTR,
+    dBR,
+    dBL,
+  } = solvedCurved;
 
   const projectArcPoint = (u: number, v: number): Point => {
     // u in [0, 1] -> phi in [-theta/2, theta/2]

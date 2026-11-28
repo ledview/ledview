@@ -6,9 +6,17 @@ import type Konva from "konva";
 import type { MediaAsset, LedScreenConfig, AnyCornerKey, Point, TransformMode, VanishingLinesData } from "@/types/editor";
 import { PhotoLayer } from "@/components/editor/PhotoLayer";
 import { LedScreen } from "@/components/editor/LedScreen";
-import { calculateContainedDimensions } from "@/lib/perspective";
+import { calculateContainedDimensions, getGeometryBounds } from "@/lib/perspective";
 import { WebGL2SceneRenderer } from "@/lib/render/webgl/renderer";
 import { isWebGL2Active } from "@/lib/render/webgl/detect";
+import {
+  clampDpr,
+  createViewTransform,
+  getBackingCanvasSize,
+  photoToStagePx,
+  stageToPhotoPx,
+} from "@/lib/camera/viewTransform";
+import { ArrowUpRight } from "lucide-react";
 import {
   UploadCloud,
   Film,
@@ -34,6 +42,7 @@ interface CanvasEditorProps {
   onScaleScreen?: (id: string, factor: number) => void;
   onUpdateCurveIntensity?: (id: string, intensity: number) => void;
   onRemoveScreen?: (id: string) => void;
+  onResetScreen?: (id: string) => void;
   transformMode?: TransformMode;
   onSetTransformMode?: (mode: TransformMode) => void;
   hasActiveVideo?: boolean;
@@ -62,6 +71,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onScaleScreen,
   onUpdateCurveIntensity,
   onRemoveScreen,
+  onResetScreen,
   transformMode = "move",
   onSetTransformMode,
   hasActiveVideo = false,
@@ -181,7 +191,84 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     );
   }, [photo, containerSize]);
 
-  const canvasDpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const [rawDpr, setRawDpr] = useState<number>(() =>
+    typeof window !== "undefined" ? clampDpr(window.devicePixelRatio) : 1
+  );
+
+  // Keep canvas DPR synchronized when devicePixelRatio changes (monitor move / zoom / DPR emulation)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncDpr = () => setRawDpr(clampDpr(window.devicePixelRatio));
+    syncDpr();
+    window.addEventListener("resize", syncDpr);
+    let mql: MediaQueryList | null = null;
+    try {
+      mql = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      mql.addEventListener?.("change", syncDpr);
+    } catch {
+      // ignore unsupported matchMedia syntax
+    }
+    return () => {
+      window.removeEventListener("resize", syncDpr);
+      mql?.removeEventListener?.("change", syncDpr);
+    };
+  }, [rawDpr]);
+
+  const viewTransform = useMemo(() => {
+    const scale = contained?.scale ?? 1;
+    const vw = contained?.width ?? Math.max(1, containerSize.width);
+    const vh = contained?.height ?? Math.max(1, containerSize.height);
+    return createViewTransform({
+      containedScale: scale,
+      zoomLevel,
+      panOffset,
+      viewportW: vw,
+      viewportH: vh,
+      dpr: rawDpr,
+    });
+  }, [contained, containerSize.width, containerSize.height, zoomLevel, panOffset, rawDpr]);
+
+  const canvasDpr = viewTransform.dpr;
+  const backingSize = useMemo(() => getBackingCanvasSize(viewTransform), [viewTransform]);
+
+  // Keep Konva Layer backing pixel ratio locked identically to WebGL canvasDpr
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.getLayers().forEach((layer) => {
+      try {
+        layer.getCanvas().setPixelRatio(canvasDpr);
+      } catch {
+        // ignore
+      }
+    });
+    stage.batchDraw();
+    if (typeof window !== "undefined") {
+      const handleNodes = stage.find(".led-corner-handle");
+      const firstLayer = stage.getLayers()[0];
+      const w = window as unknown as {
+        __ledviewKonvaDebug?: {
+          viewScale: number;
+          panOffset: Point;
+          viewportW: number;
+          viewportH: number;
+          dpr: number;
+          handlesStagePx: { name: string; x: number; y: number }[];
+        };
+      };
+      w.__ledviewKonvaDebug = {
+        viewScale: stage.scaleX(),
+        panOffset: { x: stage.x(), y: stage.y() },
+        viewportW: stage.width(),
+        viewportH: stage.height(),
+        dpr: firstLayer ? firstLayer.getCanvas().getPixelRatio() : canvasDpr,
+        handlesStagePx: handleNodes.map((n) => {
+          const abs = n.getAbsolutePosition();
+          return { name: n.name(), x: abs.x, y: abs.y };
+        }),
+      };
+    }
+  }, [canvasDpr, contained, viewTransform, screens, selectedId]);
 
   // Initialize / dispose WebGL2 renderer instance when WebGL canvas mounts
   useEffect(() => {
@@ -209,21 +296,21 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     };
   }, []);
 
-  // Push dirty scene updates to WebGL2 renderer (renders strictly on demand)
+  // Push dirty scene updates to WebGL2 renderer (renders strictly on demand using single ViewTransform)
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!useWebGL2 || !renderer || !photo || !contained) return;
     renderer.setState({
       background: photo,
       screens,
-      viewScale: contained.scale * zoomLevel,
-      panOffset,
-      cssViewportWidth: contained.width,
-      cssViewportHeight: contained.height,
+      viewScale: viewTransform.viewScale,
+      panOffset: viewTransform.panOffset,
+      cssViewportWidth: viewTransform.viewportW,
+      cssViewportHeight: viewTransform.viewportH,
       drawBorders: false,
       bloomEnabled: true,
     });
-  }, [useWebGL2, photo, screens, contained, zoomLevel, panOffset]);
+  }, [useWebGL2, photo, screens, contained, viewTransform, canvasDpr]);
 
   // Handle drag and drop files onto the canvas
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -270,6 +357,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
       if (e.code === "Space" && !e.repeat) {
         setIsSpacePressed(true);
+      } else if (e.key === "f" || e.key === "F") {
+        setZoomLevel(1.0);
+        setPanOffset({ x: 0, y: 0 });
       } else if (e.key === "t" || e.key === "T") {
         onSetTransformMode?.("move");
       } else if (e.key === "r" || e.key === "R") {
@@ -358,14 +448,15 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     if (!stage || !contained) return null;
     const pointer = stage.getPointerPosition();
     if (!pointer) return null;
-    const totalScale = contained.scale * zoomLevel;
+    const p = stageToPhotoPx(pointer, viewTransform);
     return {
-      x: Math.round((pointer.x - panOffset.x) / totalScale),
-      y: Math.round((pointer.y - panOffset.y) / totalScale),
+      x: Math.round(p.x),
+      y: Math.round(p.y),
     };
   };
 
   const handleStageDeselect = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent | Event>) => {
+    if (isSpacePressed) return;
     if (isLensCalibMode) {
       const pt = getPhotoCoordsFromStage(e.target.getStage());
       if (!pt) return;
@@ -508,11 +599,27 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 setPanOffset({ x: 0, y: 0 });
               }}
               className="min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] hover:opacity-90 text-[13px] text-[var(--accent)] flex items-center gap-1"
-              title="Reset zoom and center photo"
+              title="Reset zoom and center photo (Shortcut: F)"
             >
               <RotateCcw className="size-3.5" strokeWidth={1.5} />
               <span>Fit</span>
             </button>
+
+            {selectedId && onResetScreen && (
+              <button
+                type="button"
+                data-testid="reset-screen-btn"
+                onClick={() => {
+                  onResetScreen(selectedId);
+                  setZoomLevel(1.0);
+                  setPanOffset({ x: 0, y: 0 });
+                }}
+                className="min-h-[40px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] hover:border-[var(--accent)] text-[13px] text-[var(--text)] flex items-center gap-1"
+                title="Reset screen corners safely inside the site photo"
+              >
+                <span>Reset screen</span>
+              </button>
+            )}
           </div>
 
           <div className="hidden xl:flex items-center gap-3 text-[13px] text-[var(--text-2)]">
@@ -705,23 +812,23 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             <canvas
               ref={glCanvasRef}
               data-ledview-webgl="true"
-              width={Math.max(1, Math.round(contained.width * canvasDpr))}
-              height={Math.max(1, Math.round(contained.height * canvasDpr))}
+              width={backingSize.width}
+              height={backingSize.height}
               style={{
-                width: contained.width,
-                height: contained.height,
+                width: viewTransform.viewportW,
+                height: viewTransform.viewportH,
               }}
               className="absolute inset-0 pointer-events-none block"
             />
           )}
           <Stage
             ref={stageRef}
-            width={contained.width}
-            height={contained.height}
-            x={panOffset.x}
-            y={panOffset.y}
-            scaleX={contained.scale * zoomLevel}
-            scaleY={contained.scale * zoomLevel}
+            width={viewTransform.viewportW}
+            height={viewTransform.viewportH}
+            x={viewTransform.panOffset.x}
+            y={viewTransform.panOffset.y}
+            scaleX={viewTransform.viewScale}
+            scaleY={viewTransform.viewScale}
             draggable={!isReferenceScaleMode && !isOcclusionMode && !isLensCalibMode && (selectedId === null || isSpacePressed)}
             onWheel={handleWheel}
             onMouseDown={handleStageDeselect}
@@ -796,6 +903,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   transformMode={transformMode}
                   photoWidth={photo.width}
                   photoHeight={photo.height}
+                  viewTransform={viewTransform}
+                  isStagePanning={isSpacePressed}
                   webglActive={useWebGL2}
                   onLiveGeometryChange={(liveGeom) =>
                     rendererRef.current?.setLiveGeometry(screen.id, liveGeom)
@@ -971,6 +1080,35 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           )}
         </div>
       )}
+
+      {/* "Find my screen" arrow pill when the active screen sits outside the current zoomed/panned viewport */}
+      {photo && contained && selectedId && (() => {
+        const activeScreen = screens.find((s) => s.id === selectedId);
+        if (!activeScreen) return null;
+        const b = getGeometryBounds(activeScreen.geometry);
+        const tlStage = photoToStagePx({ x: b.minX, y: b.minY }, viewTransform);
+        const brStage = photoToStagePx({ x: b.maxX, y: b.maxY }, viewTransform);
+        const outsideViewport =
+          brStage.x < 16 ||
+          tlStage.x > viewTransform.viewportW - 16 ||
+          brStage.y < 16 ||
+          tlStage.y > viewTransform.viewportH - 16;
+        if (!outsideViewport) return null;
+        return (
+          <button
+            type="button"
+            data-testid="find-my-screen-btn"
+            onClick={() => {
+              setZoomLevel(1.0);
+              setPanOffset({ x: 0, y: 0 });
+            }}
+            className="absolute bottom-4 right-4 z-30 min-h-[40px] px-3.5 rounded-[6px] bg-[var(--accent)] text-[var(--accent-ink)] text-[13px] font-semibold flex items-center gap-1.5 shadow-md cursor-pointer"
+          >
+            <ArrowUpRight className="size-4" strokeWidth={1.75} />
+            <span>Find my screen</span>
+          </button>
+        );
+      })()}
       </div>
     </section>
   );

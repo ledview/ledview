@@ -67,6 +67,7 @@ import {
   getGeometryShapeType,
 } from "@/lib/perspective";
 import { computeArcSpec, type ArcDirection } from "@/lib/geometry/arcMath";
+import { solveSafeCurvedArcPose } from "@/lib/geometry/curvedPose";
 import {
   loadCatalog,
   saveCatalog,
@@ -1091,14 +1092,22 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                   ? "convex"
                   : "concave");
               const radiusMm = geom.radiusMm ?? 6000;
-              const arc = computeArcSpec({
-                arcLengthMm: buildSheet.size.buildableWidthMm,
+              const safeCurvePose = solveSafeCurvedArcPose({
+                corners: geom.corners,
+                cols: buildSheet.size.cols,
                 rows: buildSheet.size.rows,
                 cabW: activeProduct.cabinetMm.w,
                 cabH: activeProduct.cabinetMm.h,
-                radiusMm,
+                requestedRadiusMm: radiusMm,
+                curveIntensity: geom.curveIntensity,
                 direction,
+                curveMode: geom.curveMode,
+                imageWidthPx: photo?.width,
+                imageHeightPx: photo?.height,
+                focal35mm: selectedScreen.focal35mm,
+                lensSource: selectedScreen.lensSource,
               });
+              const arc = safeCurvePose.arc;
               const maxLock = activeProduct.maxLockAngleDeg ?? 7.5;
               const minSafeRM = Math.max(1.5, Math.ceil((arc.arcLengthMm / Math.PI) / 100) / 10);
               const radiusTooTight =
@@ -1282,6 +1291,15 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                       </span>
                     </div>
                   </div>
+
+                  {safeCurvePose.curveLimited && (
+                    <div
+                      data-testid="curve-reduced-banner"
+                      className="text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded-[6px] p-2"
+                    >
+                      Curve reduced so the screen stays in front of the camera.
+                    </div>
+                  )}
 
                   {(radiusTooTight || angleExceeded) && (
                     <div className="text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded-[6px] p-2 space-y-1.5">
@@ -2089,6 +2107,29 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 {lensStatusNote && (
                   <p className="text-[13px] text-[var(--accent)]">{lensStatusNote}</p>
                 )}
+
+                <label className="block space-y-1 text-[13px]">
+                  <span className="text-[var(--text-2)] block">Camera lens focal length (35mm eq)</span>
+                  <select
+                    data-testid="lens-focal-select"
+                    value={Math.round(selectedScreen.focal35mm ?? 26)}
+                    onChange={(e) => {
+                      const f = Number(e.target.value) || 26;
+                      onUpdateScreen(selectedScreen.id, {
+                        focal35mm: f,
+                        lensSource: f === 26 ? "assumed" : "estimated",
+                      });
+                    }}
+                    className="w-full min-h-[40px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
+                  >
+                    <option value={18}>18 mm (Wide)</option>
+                    <option value={24}>24 mm (Architectural)</option>
+                    <option value={26}>26 mm (Phone wide default)</option>
+                    <option value={35}>35 mm (Standard)</option>
+                    <option value={50}>50 mm (Normal)</option>
+                    <option value={85}>85 mm (Telephoto)</option>
+                  </select>
+                </label>
 
                 {reliability && reliability.cornerResiduals.length > 0 && (
                   <div className="pt-2 border-t border-[var(--edge)] space-y-1 text-[13px]">
