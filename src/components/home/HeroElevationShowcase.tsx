@@ -102,13 +102,44 @@ export function HeroElevationShowcase({
           <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
         </svg>
 
-        {/* Hero Architectural Ink-and-Wash Illustration spanning full 1260px canvas width */}
-        <div className="relative pt-0 pb-3">
+        {/* 1. Spread Editorial Headline + Subcopy + CTAs FIRST so visitors read from the beginning */}
+        <div className="relative px-4 sm:px-8 pt-6 pb-5 sm:pt-7 sm:pb-6 border-b border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_512px] gap-5 lg:gap-10 items-end">
+          <h1 className="lv-reveal font-serif text-[clamp(2.25rem,3.6vw,3.35rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
+            Show the wall they’ll approve.
+            <br className="hidden sm:inline" />{" "}
+            <span className="italic">Quote</span> the wall you can{" "}
+            <span className="italic">build.</span>
+          </h1>
+
+          <div className="lv-reveal-delay-1 space-y-3.5">
+            <p className="text-[16px] text-[#4A4E55] leading-[1.5]">
+              Drop your customer’s site photo or start an engineering elevation. Snap to exact cabinet counts and send a client approval link.
+            </p>
+            <div className="flex flex-wrap items-center gap-5">
+              <Link
+                href="/editor"
+                prefetch={false}
+                data-testid="hero-open-editor"
+                className="min-h-[42px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
+              >
+                Open the editor →
+              </Link>
+              <a
+                href="#how-it-works"
+                className="text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-[#16171A]"
+              >
+                See how it calculates
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Full-Width Architectural Stage with Crisp Ink Linework & GPU Ruling-Pen Reveal */}
+        <div className="relative pt-1 pb-4">
           <div
             key={preset.id}
-            className="relative w-full aspect-[16/7.3] overflow-hidden"
+            className="relative w-full aspect-[16/7.0] overflow-hidden"
           >
-            {/* GPU-composited directional drafting sweep + brightness/contrast paper match */}
             <div className="lv-pencil-reveal w-full h-full">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -117,17 +148,15 @@ export function HeroElevationShowcase({
                 fetchPriority="high"
                 decoding="async"
                 data-testid="hero-wall-elevation"
-                className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.022] contrast-[1.04] select-none pointer-events-none"
+                className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.02] contrast-[1.04] select-none pointer-events-none"
               />
             </div>
 
-            {/* Subtle horizontal datum hairline that sketches & fades */}
             <div
               className="lv-pencil-guide pointer-events-none absolute left-[8%] right-[8%] top-[54%] h-[1px] bg-[#9A3D1A]/35"
               aria-hidden="true"
             />
 
-            {/* Crisp vertical architectural ruling-pen hairline gliding across the sweep edge */}
             <div
               className="lv-ruling-hairline pointer-events-none absolute inset-0"
               aria-hidden="true"
@@ -173,7 +202,7 @@ export function HeroElevationShowcase({
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.018] contrast-[1.035]"
+                        className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.02] contrast-[1.04]"
                       />
                       {active && (
                         <span
@@ -188,38 +217,6 @@ export function HeroElevationShowcase({
                   </button>
                 );
               })}
-            </div>
-          </div>
-        </div>
-
-        {/* Clean Horizontal Hairline + Spread Editorial Row (right column aligned to 512px Scene Switcher) */}
-        <div className="relative px-4 sm:px-8 py-5 sm:py-7 border-t border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_512px] gap-6 lg:gap-10 items-center">
-          <h1 className="lv-reveal font-serif text-[clamp(2.35rem,3.8vw,3.45rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
-            Show the wall they’ll approve.
-            <br className="hidden sm:inline" />{" "}
-            <span className="italic">Quote</span> the wall you can{" "}
-            <span className="italic">build.</span>
-          </h1>
-
-          <div className="lv-reveal-delay-1 space-y-4">
-            <p className="text-[16px] text-[#4A4E55] leading-[1.5]">
-              Drop your customer’s site photo or start an engineering elevation. Snap to exact cabinet counts and send a client approval link.
-            </p>
-            <div className="flex flex-wrap items-center gap-5">
-              <Link
-                href="/editor"
-                prefetch={false}
-                data-testid="hero-open-editor"
-                className="min-h-[42px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
-              >
-                Open the editor →
-              </Link>
-              <a
-                href="#how-it-works"
-                className="text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-[#16171A]"
-              >
-                See how it calculates
-              </a>
             </div>
           </div>
         </div>
