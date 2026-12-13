@@ -269,7 +269,7 @@ async function runPlaywrightShapeSweep(findings) {
 
         // Width & height change (10000 x 5000 mm -> triggers keep-in-view proportional fit)
         await page.getByTestId("tab-quote").click();
-        const wInput = page.locator("#quote-width-mm");
+        const wInput = page.locator(shape === "cylindrical" ? "#column-circumference-mm" : "#quote-width-mm");
         await wInput.fill("10000");
         await wInput.press("Enter");
         await verifyInvariants(shape, `${shape}:width-10000`);

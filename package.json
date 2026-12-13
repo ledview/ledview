@@ -20,7 +20,9 @@
     "golden:update": "node scripts/golden.mjs --update",
     "diag:camera": "node scripts/diag-camera.mjs",
     "perf": "node scripts/perf.mjs",
-    "showcase": "node scripts/showcase.mjs"
+    "showcase": "node scripts/showcase.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "handoff": "node scripts/handoff.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
