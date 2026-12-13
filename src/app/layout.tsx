@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { getSiteBaseUrl } from "@/lib/env";
 import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -19,6 +20,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteBaseUrl()),
   title: "LedView — LED Screen Mockups & Buildable Quotes",
   description:
     "Place an LED screen on your customer's own building photo, calculate buildable hardware specs, and send a client approval link.",

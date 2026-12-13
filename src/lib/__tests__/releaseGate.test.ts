@@ -130,4 +130,43 @@ describe("Phase 7 Release Gate: Banned Words, Competitors, Gradients & PDF Copy"
 
     expect(gradientHits).toEqual([]);
   });
+
+  it("never copies fixture photos, exported PNGs, or customer report PDFs into public/ or .next/static/", () => {
+    const root = process.cwd();
+    const forbiddenBasenames = new Set<string>();
+    const fixturePhotosDir = path.join(root, "fixtures", "photos");
+    if (fs.existsSync(fixturePhotosDir)) {
+      for (const name of fs.readdirSync(fixturePhotosDir)) {
+        forbiddenBasenames.add(name.toLowerCase());
+      }
+    }
+    const exportsDir = path.join(root, "exports");
+    if (fs.existsSync(exportsDir)) {
+      for (const name of fs.readdirSync(exportsDir)) {
+        if (/\.(png|jpg|jpeg|pdf)$/i.test(name)) {
+          forbiddenBasenames.add(name.toLowerCase());
+        }
+      }
+    }
+    forbiddenBasenames.add("ledview_visual_design_report.pdf");
+    forbiddenBasenames.add("ledview_complete_tool_journey.pdf");
+    forbiddenBasenames.add("ledview_complete_tool_journey.html");
+
+    const leaks: string[] = [];
+    const scanAllFiles = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          scanAllFiles(full);
+        } else if (forbiddenBasenames.has(entry.name.toLowerCase())) {
+          leaks.push(path.relative(root, full));
+        }
+      }
+    };
+
+    scanAllFiles(path.join(root, "public"));
+    scanAllFiles(path.join(root, ".next", "static"));
+    expect(leaks).toEqual([]);
+  });
 });

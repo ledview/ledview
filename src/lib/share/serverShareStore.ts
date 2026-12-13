@@ -1,7 +1,30 @@
 import crypto from "node:crypto";
+import { canUseInMemoryShareStore } from "@/lib/env";
 import { stripCostFields } from "@/lib/hardware/distribution";
+import { stripExifMetadataFromJpeg, validateMediaUpload } from "@/lib/security/mediaValidation";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import type { ShareApprovalRecord, SharePayload } from "./shareStorage";
+
+export class ShareStorageUnavailableError extends Error {
+  constructor(message = "Share storage is not configured in production.") {
+    super(message);
+    this.name = "ShareStorageUnavailableError";
+  }
+}
+
+function sanitizeShareImageDataUrl(dataUrl: string): string {
+  const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) return dataUrl;
+  const declaredMime = m[1];
+  const raw = new Uint8Array(Buffer.from(m[2], "base64"));
+  const check = validateMediaUpload(raw, declaredMime);
+  if (!check.ok || check.kind !== "image") {
+    throw new Error(check.error || "Invalid share image payload.");
+  }
+  const cleanBytes =
+    check.mime === "image/jpeg" ? stripExifMetadataFromJpeg(raw) : raw;
+  return `data:${check.mime};base64,${Buffer.from(cleanBytes).toString("base64")}`;
+}
 
 export interface StoredServerShare extends SharePayload {
   userId?: string | null;
@@ -68,9 +91,22 @@ export async function createServerShare(input: {
   const expiresAt =
     input.payload.expiresAt || new Date(createdMs + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Strip any cost fields BEFORE storing anywhere
-  const cleanPayload = stripCostFields({
+  // Strip any cost fields AND strip EXIF GPS from JPEGs BEFORE storing anywhere
+  const sanitizedPayloadInput = {
     ...input.payload,
+    beforeDataUrl: input.payload.beforeDataUrl.startsWith("data:")
+      ? sanitizeShareImageDataUrl(input.payload.beforeDataUrl)
+      : input.payload.beforeDataUrl,
+    afterDayDataUrl: input.payload.afterDayDataUrl.startsWith("data:")
+      ? sanitizeShareImageDataUrl(input.payload.afterDayDataUrl)
+      : input.payload.afterDayDataUrl,
+    afterNightDataUrl: input.payload.afterNightDataUrl.startsWith("data:")
+      ? sanitizeShareImageDataUrl(input.payload.afterNightDataUrl)
+      : input.payload.afterNightDataUrl,
+  };
+
+  const cleanPayload = stripCostFields({
+    ...sanitizedPayloadInput,
     id,
     createdAt,
     expiresAt,
@@ -79,6 +115,9 @@ export async function createServerShare(input: {
 
   let photoPath: string | null = null;
   const sb = createSupabaseServiceClient();
+  if (!sb && !canUseInMemoryShareStore()) {
+    throw new ShareStorageUnavailableError();
+  }
   if (sb && cleanPayload.afterDayDataUrl.startsWith("data:image/")) {
     try {
       const m = cleanPayload.afterDayDataUrl.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
@@ -107,23 +146,24 @@ export async function createServerShare(input: {
     photoPath,
   };
 
-  getMemoryStore().shares.set(id, stored);
+  if (canUseInMemoryShareStore()) {
+    getMemoryStore().shares.set(id, stored);
+  }
 
   if (sb) {
-    try {
-      await sb.from("shares").upsert({
-        id,
-        user_id: input.userId ?? null,
-        dealer_email: input.dealerEmail ?? null,
-        title: cleanPayload.title,
-        photo_path: photoPath,
-        public_payload: cleanPayload,
-        revoked: false,
-        expires_at: expiresAt,
-        view_count: 0,
-      });
-    } catch {
-      // Memory store still preserves share in degraded/dev mode
+    const { error } = await sb.from("shares").upsert({
+      id,
+      user_id: input.userId ?? null,
+      dealer_email: input.dealerEmail ?? null,
+      title: cleanPayload.title,
+      photo_path: photoPath,
+      public_payload: cleanPayload,
+      revoked: false,
+      expires_at: expiresAt,
+      view_count: 0,
+    });
+    if (error && !canUseInMemoryShareStore()) {
+      throw new ShareStorageUnavailableError("Failed to persist share link in database.");
     }
   }
 
@@ -131,30 +171,35 @@ export async function createServerShare(input: {
 }
 
 export async function getPublicServerShare(id: string): Promise<{
-  status: "found" | "not_found" | "revoked" | "expired";
+  status: "found" | "not_found" | "revoked" | "expired" | "unavailable";
   share?: PublicShareResponse;
   dealerEmail?: string | null;
 }> {
-  const mem = getMemoryStore().shares.get(id);
-  if (mem) {
-    if (mem.revoked) return { status: "revoked" };
-    if (mem.expiresAt && new Date(mem.expiresAt).getTime() < Date.now()) {
-      return { status: "expired" };
+  if (canUseInMemoryShareStore()) {
+    const mem = getMemoryStore().shares.get(id);
+    if (mem) {
+      if (mem.revoked) return { status: "revoked" };
+      if (mem.expiresAt && new Date(mem.expiresAt).getTime() < Date.now()) {
+        return { status: "expired" };
+      }
+      mem.viewCount += 1;
+      return {
+        status: "found",
+        share: toPublicPayload(mem),
+        dealerEmail: mem.dealerEmail ?? null,
+      };
     }
-    mem.viewCount += 1;
-    return {
-      status: "found",
-      share: toPublicPayload(mem),
-      dealerEmail: mem.dealerEmail ?? null,
-    };
   }
 
   const sb = createSupabaseServiceClient();
+  if (!sb && !canUseInMemoryShareStore()) {
+    return { status: "unavailable" };
+  }
   if (sb) {
     try {
       const { data, error } = await sb
         .from("shares")
-        .select("id, title, public_payload, revoked, expires_at, view_count, dealer_email")
+        .select("id, title, photo_path, public_payload, revoked, expires_at, view_count, dealer_email")
         .eq("id", id)
         .maybeSingle();
 
@@ -167,8 +212,18 @@ export async function getPublicServerShare(id: string): Promise<{
         await sb.from("shares").update({ view_count: nextViews }).eq("id", id);
 
         const payload = stripCostFields(data.public_payload as SharePayload);
+        let signedAfterDay = payload.afterDayDataUrl;
+        if (data.photo_path) {
+          const { data: signed } = await sb.storage
+            .from("ledview-assets")
+            .createSignedUrl(data.photo_path, 3600);
+          if (signed?.signedUrl) {
+            signedAfterDay = signed.signedUrl;
+          }
+        }
         const publicShare = toPublicPayload({
           ...payload,
+          afterDayDataUrl: signedAfterDay,
           id: data.id,
           revoked: Boolean(data.revoked),
           expiresAt: data.expires_at,
@@ -190,16 +245,21 @@ export async function getPublicServerShare(id: string): Promise<{
 
 export async function revokeServerShare(id: string, requesterUserId?: string | null): Promise<boolean> {
   let updated = false;
-  const mem = getMemoryStore().shares.get(id);
-  if (mem) {
-    if (mem.userId && requesterUserId && mem.userId !== requesterUserId) {
-      return false;
+  if (canUseInMemoryShareStore()) {
+    const mem = getMemoryStore().shares.get(id);
+    if (mem) {
+      if (mem.userId && requesterUserId && mem.userId !== requesterUserId) {
+        return false;
+      }
+      mem.revoked = true;
+      updated = true;
     }
-    mem.revoked = true;
-    updated = true;
   }
 
   const sb = createSupabaseServiceClient();
+  if (!sb && !canUseInMemoryShareStore()) {
+    throw new ShareStorageUnavailableError();
+  }
   if (sb) {
     try {
       const query = sb.from("shares").update({ revoked: true }).eq("id", id);
@@ -216,20 +276,26 @@ export async function revokeServerShare(id: string, requesterUserId?: string | n
 export async function recordServerShareApproval(
   shareId: string,
   approval: ShareApprovalRecord
-): Promise<{ ok: boolean; status?: "revoked" | "expired"; dealerEmail?: string | null; title?: string }> {
-  const mem = getMemoryStore().shares.get(shareId);
-  if (mem) {
-    if (mem.revoked) return { ok: false, status: "revoked" };
-    if (mem.expiresAt && new Date(mem.expiresAt).getTime() < Date.now()) {
-      return { ok: false, status: "expired" };
+): Promise<{ ok: boolean; status?: "revoked" | "expired" | "unavailable"; dealerEmail?: string | null; title?: string }> {
+  let mem: StoredServerShare | undefined;
+  if (canUseInMemoryShareStore()) {
+    mem = getMemoryStore().shares.get(shareId);
+    if (mem) {
+      if (mem.revoked) return { ok: false, status: "revoked" };
+      if (mem.expiresAt && new Date(mem.expiresAt).getTime() < Date.now()) {
+        return { ok: false, status: "expired" };
+      }
+      mem.approval = approval;
     }
-    mem.approval = approval;
   }
 
   let dealerEmail = mem?.dealerEmail ?? null;
   let title = mem?.title ?? "LedView Proposal";
 
   const sb = createSupabaseServiceClient();
+  if (!sb && !canUseInMemoryShareStore()) {
+    return { ok: false, status: "unavailable" };
+  }
   if (sb) {
     try {
       const { data: shareRow } = await sb

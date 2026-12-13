@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
+import { checkRateLimitShared, getClientIp } from "@/lib/security/rateLimit";
 import { getPublicServerShare } from "@/lib/share/serverShareStore";
 
 const shareIdSchema = z.string().trim().min(6).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -10,7 +10,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`share:read:${ip}`, 120, 60_000);
+  const rl = await checkRateLimitShared(`share:read:${ip}`, 120, 60_000);
   if (!rl.allowed) {
     return NextResponse.json({ ok: false, error: "Rate limited" }, { status: 429 });
   }
@@ -21,6 +21,12 @@ export async function GET(
   }
 
   const result = await getPublicServerShare(id);
+  if (result.status === "unavailable") {
+    return NextResponse.json(
+      { ok: false, reason: "unavailable", error: "Sharing is temporarily unavailable: storage is not configured." },
+      { status: 503 }
+    );
+  }
   if (result.status === "not_found") {
     return NextResponse.json({ ok: false, error: "Share link not found." }, { status: 404 });
   }

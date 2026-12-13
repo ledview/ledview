@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getEmailProvider } from "@/lib/email/provider";
 import { captureError } from "@/lib/monitoring/reporter";
-import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
+import { checkRateLimitShared, getClientIp } from "@/lib/security/rateLimit";
 import { recordServerShareApproval } from "@/lib/share/serverShareStore";
 
 const approveSchema = z.object({
@@ -14,7 +14,7 @@ const approveSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`share:approve:${ip}`, 20, 60_000);
+  const rl = await checkRateLimitShared(`share:approve:${ip}`, 20, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: "Too many approval requests. Please wait a minute." },
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     if (!stored.ok) {
       return NextResponse.json(
         { ok: false, error: `This share link is ${stored.status ?? "unavailable"}.` },
-        { status: 410 }
+        { status: stored.status === "unavailable" ? 503 : 410 }
       );
     }
 

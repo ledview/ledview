@@ -15,3 +15,13 @@
 
 5. **Out of Scope in v1.0**
    - Phone editing layout, automatic object segmentation/masking, automatic building corner detection, multi-screen frame-accurate video sync, 4K timeline editing, multi-user organizations/roles, localization beyond EN, and public REST API keys.
+
+6. **Remaining `npm audit --omit=dev` Advisories (Documented)**
+   - `postcss` (`<=8.5.22`, high, transitive via `next`): remediation requires a breaking major upgrade to `next@16.5.1`; Next.js CSS build output is static at build time and never processes untrusted CSS at runtime.
+   - `xlsx` (`*`, high, prototype pollution / ReDoS): no upstream fix available; mitigated because LedView only uses `xlsx` to write/serialize generated BOM workbooks (`aoa_to_sheet` + `write`), never to parse untrusted external spreadsheets.
+
+7. **Privacy-Sensitive Fixtures & Reports Tracked in Git**
+   - The following fixture photos, exported PNGs, and visual report PDFs/HTML are tracked in git:
+     `fixtures/photos/{auditorium-stage,bench-interior,brown-facade,feroze-storefront,ksfe-corner,monarch-glass,window-opening}.jpg`,
+     `exports/*.png`, `exports/*-buildsheet.pdf`, `exports/LedView_Visual_Design_Report.pdf`, and `LedView_Complete_Tool_Journey.{html,pdf}`.
+   - Git history was not rewritten; `releaseGate.test.ts` verifies none of these files are ever copied into `public/` or `.next/static/`.

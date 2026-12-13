@@ -903,6 +903,14 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             touchAction: "none",
           }}
         >
+          {!useWebGL2 && (
+            <div
+              data-testid="webgl-fallback-notice"
+              className="absolute top-2 left-2 z-20 px-2.5 py-1 rounded-[4px] bg-[#181B20]/90 border border-[#F0A03C]/50 text-[12px] text-[#ECE9E3] pointer-events-none"
+            >
+              WebGL2 unavailable — using 2D canvas fallback mode.
+            </div>
+          )}
           {useWebGL2 && (
             <canvas
               ref={glCanvasRef}

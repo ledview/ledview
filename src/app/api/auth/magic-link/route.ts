@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
+import { checkRateLimitShared, getClientIp } from "@/lib/security/rateLimit";
 import { createSupabaseAnonClient } from "@/lib/supabase/server";
 
 const magicLinkSchema = z.object({
@@ -10,7 +10,7 @@ const magicLinkSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`magic-link:${ip}`, 10, 60_000);
+  const rl = await checkRateLimitShared(`magic-link:${ip}`, 10, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: "Too many sign-in attempts. Please wait a minute." },

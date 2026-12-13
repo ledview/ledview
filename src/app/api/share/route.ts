@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { PlanTierId } from "@/config/plans";
 import { canCreateShareLink } from "@/lib/billing/gating";
-import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
-import { createServerShare } from "@/lib/share/serverShareStore";
+import { checkRateLimitShared, getClientIp } from "@/lib/security/rateLimit";
+import {
+  createServerShare,
+  ShareStorageUnavailableError,
+} from "@/lib/share/serverShareStore";
 import { createSupabaseAnonClient, getAuthenticatedUser } from "@/lib/supabase/server";
 
 const createShareSchema = z.object({
@@ -44,7 +47,7 @@ const createShareSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`share:create:${ip}`, 30, 60_000);
+  const rl = await checkRateLimitShared(`share:create:${ip}`, 30, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: "Too many share links created. Please wait a minute." },
@@ -109,7 +112,13 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch {
+  } catch (err) {
+    if (err instanceof ShareStorageUnavailableError) {
+      return NextResponse.json(
+        { ok: false, error: err.message, code: "PRODUCTION_ENV_MISSING" },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { ok: false, error: "Unable to create share link." },
       { status: 400 }

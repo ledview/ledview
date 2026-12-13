@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { UserCheck, User } from "lucide-react";
+import JSZip from "jszip";
+import { UserCheck, User, Download, Trash2 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function AccountButton() {
@@ -51,6 +52,82 @@ export function AccountButton() {
     setOpen(false);
   };
 
+  const handleExportAllProjectsZip = async () => {
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const zip = new JSZip();
+      let count = 0;
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (!key) continue;
+        if (key === "ledview_autosave_v1" || key.startsWith("ledview_project_")) {
+          const val = window.localStorage.getItem(key);
+          if (val) {
+            zip.file(`${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.ledview`, val);
+            count++;
+          }
+        }
+      }
+      if (signedInEmail) {
+        try {
+          const res = await fetch("/api/projects");
+          if (res.ok) {
+            const payload = (await res.json()) as {
+              projects?: Array<{ id: string; name?: string; project_json?: unknown }>;
+            };
+            for (const p of payload.projects || []) {
+              const safeName = (p.name || p.id).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+              zip.file(`cloud-${safeName}-${p.id.slice(0, 8)}.ledview`, JSON.stringify(p.project_json ?? p, null, 2));
+              count++;
+            }
+          }
+        } catch {
+          // Include local projects even if cloud fetch fails
+        }
+      }
+      if (count === 0) {
+        setStatusMsg("No saved projects found to export.");
+        return;
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ledview-projects-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg(`Exported ${count} project(s) as .zip.`);
+    } catch {
+      setStatusMsg("Failed to export projects ZIP. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteAccountData = async () => {
+    if (!window.confirm("Permanently delete all your cloud projects, photos, share links, and account?")) {
+      return;
+    }
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/account/delete", { method: "DELETE" });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setStatusMsg(data.error || "Could not delete cloud data. Please retry.");
+        return;
+      }
+      document.cookie = "lv_sb_access_token=; path=/; max-age=0; SameSite=Lax";
+      setSignedInEmail(null);
+      setStatusMsg("All cloud projects, photos, and shares have been deleted.");
+    } catch {
+      setStatusMsg("Network error deleting cloud data. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <button
@@ -86,13 +163,27 @@ export function AccountButton() {
                 <p className="text-[var(--text-2)]">
                   Signed in as <strong className="text-[var(--text)]">{signedInEmail}</strong>
                 </p>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="min-h-[40px] px-4 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--text)] font-medium"
-                >
-                  Sign out
-                </button>
+                {statusMsg && <p className="text-[var(--accent)] text-[13px]">{statusMsg}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={busy}
+                    className="min-h-[40px] px-4 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--text)] font-medium"
+                  >
+                    Sign out
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteAccountData}
+                    disabled={busy}
+                    data-testid="delete-account-data-btn"
+                    className="min-h-[40px] px-3 rounded-[6px] border border-[#EF4444]/40 bg-[#EF4444]/10 text-[#FCA5A5] font-medium inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Delete cloud data
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSendMagicLink} className="space-y-3">
@@ -117,6 +208,20 @@ export function AccountButton() {
                 </button>
               </form>
             )}
+
+            <div className="pt-3 border-t border-[var(--edge)] flex items-center justify-between gap-2">
+              <span className="text-[12px] text-[var(--text-3)]">Backup all local & cloud projects</span>
+              <button
+                type="button"
+                onClick={handleExportAllProjectsZip}
+                disabled={busy}
+                data-testid="export-all-projects-btn"
+                className="min-h-[36px] px-3 rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--text)] text-[12px] font-medium inline-flex items-center gap-1.5 hover:opacity-90"
+              >
+                <Download className="size-3.5" />
+                Export all my projects (.zip)
+              </button>
+            </div>
           </div>
         </div>
       )}

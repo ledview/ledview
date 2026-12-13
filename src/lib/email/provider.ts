@@ -1,3 +1,5 @@
+import { escapeHtml } from "@/lib/security/mediaValidation";
+
 export interface ShareApprovalEmailPayload {
   toEmail: string;
   shareId: string;
@@ -55,16 +57,27 @@ export class ResendEmailProvider implements EmailProvider {
     payload: ShareApprovalEmailPayload
   ): Promise<EmailSendResult> {
     const verb = payload.decision === "approved" ? "Approved" : "Requested changes on";
-    const subject = `LedView: ${payload.reviewerName} ${verb.toLowerCase()} "${payload.shareTitle}"`;
+    const safeTitle = payload.shareTitle.replace(/[\r\n]+/g, " ").slice(0, 200);
+    const safeName = payload.reviewerName.replace(/[\r\n]+/g, " ").slice(0, 120);
+    const safeComment = payload.comment.slice(0, 1000);
+    const subject = `LedView: ${safeName} ${verb.toLowerCase()} "${safeTitle}"`;
     const text = [
-      `${payload.reviewerName} ${verb.toLowerCase()} your customer preview link.`,
+      `${safeName} ${verb.toLowerCase()} your customer preview link.`,
       "",
       `Decision: ${payload.decision.toUpperCase()}`,
-      `Title: ${payload.shareTitle}`,
-      payload.comment ? `Comment: ${payload.comment}` : "Comment: (none)",
+      `Title: ${safeTitle}`,
+      safeComment ? `Comment: ${safeComment}` : "Comment: (none)",
       `Timestamp: ${payload.submittedAt}`,
       `Preview link: ${payload.shareUrl}`,
     ].join("\n");
+    const html = [
+      `<p><strong>${escapeHtml(safeName)}</strong> ${escapeHtml(verb.toLowerCase())} your customer preview link.</p>`,
+      `<p><strong>Decision:</strong> ${escapeHtml(payload.decision.toUpperCase())}<br/>`,
+      `<strong>Title:</strong> ${escapeHtml(safeTitle)}<br/>`,
+      `<strong>Comment:</strong> ${safeComment ? escapeHtml(safeComment) : "(none)"}<br/>`,
+      `<strong>Timestamp:</strong> ${escapeHtml(payload.submittedAt)}</p>`,
+      `<p><a href="${escapeHtml(payload.shareUrl)}">Open preview link</a></p>`,
+    ].join("");
 
     try {
       const res = await fetch("https://api.resend.com/emails", {
@@ -78,6 +91,7 @@ export class ResendEmailProvider implements EmailProvider {
           to: [payload.toEmail],
           subject,
           text,
+          html,
         }),
       });
       if (!res.ok) {
