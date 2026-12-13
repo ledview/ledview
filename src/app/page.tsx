@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { WaitlistForm } from "@/components/home/WaitlistForm";
+import { SiteHeader } from "@/components/home/SiteHeader";
 import { HeroElevationShowcase, type HeroPresetData } from "@/components/home/HeroElevationShowcase";
 import { WallElevationSvg } from "@/components/drawings/WallElevationSvg";
 import {
@@ -199,116 +200,28 @@ export default function LandingPage() {
   const { presets: heroPresets, initialBuildSheet } = buildHeroConfig();
   return (
     <div className="min-h-screen bg-[#F5F2EC] text-[#16171A] font-sans text-[17px] leading-[1.55]">
-      {/* 1. Navigation */}
-      <header className="border-b border-[#DEDAD0] bg-[#FFFFFF]/90 sticky top-0 z-40">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 text-[#16171A] font-semibold tracking-tight text-[18px]"
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="2" y="3" width="20" height="14" stroke="#16171A" strokeWidth="1.75" />
-              <path d="M2 10H22" stroke="#B85028" strokeWidth="1.25" />
-              <path d="M9 3V17" stroke="#16171A" strokeWidth="1.25" />
-              <path d="M15 3V17" stroke="#16171A" strokeWidth="1.25" />
-              <path d="M6 21H18" stroke="#16171A" strokeWidth="1.75" />
-            </svg>
-            <span>LEDVIEW</span>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-6 text-[15px] text-[#4A4E55]" aria-label="Main">
-            <a href="#how-it-works" className="hover:text-[#16171A] transition-colors">
-              How it works
-            </a>
-            <a href="#calculator" className="hover:text-[#16171A] transition-colors">
-              Try the numbers
-            </a>
-            <a href="#what-you-get" className="hover:text-[#16171A] transition-colors">
-              What you get
-            </a>
-            <a href="#pricing" className="hover:text-[#16171A] transition-colors">
-              Pricing
-            </a>
-            <a href="#faq" className="hover:text-[#16171A] transition-colors">
-              FAQ
-            </a>
-          </nav>
-
-          <Link
-            href="/editor"
-            prefetch={false}
-            className="min-h-[40px] px-4 py-2 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center hover:opacity-90 transition-opacity shrink-0"
-          >
-            Open the editor
-          </Link>
-        </div>
-      </header>
+      {/* 1. Morphing Realevate × CoMinVi Navigation */}
+      <SiteHeader />
 
       <main>
-        {/* 2. Hero — strict non-overlapping CSS grid with minmax(0, 1fr) + min-w-0 columns */}
-        <section className="border-b border-[#DEDAD0] py-10 sm:py-16">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-8 lg:gap-10 items-start">
-            <div className="min-w-0 space-y-5">
-              <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#9A3D1A]">
-                LED screen mockups for dealers
-              </p>
-              <h1 className="text-[clamp(2rem,3.2vw,2.75rem)] font-semibold leading-[1.15] tracking-[-0.02em] text-[#16171A] break-words">
-                Show the wall they’ll approve. Quote the wall you can build.
-              </h1>
-              <p className="text-[18px] text-[#4A4E55] leading-[1.55]">
-                Drop your customer’s site photo—or start with an architectural elevation drawing. Enter one real measurement, snap to exact cabinet counts, and send a client approval link and quote PDF.
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/editor"
-                  prefetch={false}
-                  data-testid="hero-open-editor"
-                  className="min-h-[44px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
-                >
-                  Open the editor
-                </Link>
-                <Link
-                  href="/editor?mode=plan"
-                  prefetch={false}
-                  data-testid="hero-start-plan"
-                  className="min-h-[44px] px-5 py-2.5 rounded-[6px] border border-[#16171A] bg-[#FFFFFF] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:bg-[#ECE7DC] transition-colors"
-                >
-                  Start without a photo
-                </Link>
-                <a
-                  href="#calculator"
-                  data-testid="hero-try-numbers"
-                  className="text-[14px] font-medium text-[#9A3D1A] underline underline-offset-4 hover:opacity-80"
-                >
-                  Try the numbers
-                </a>
-              </div>
-              <p className="text-[13px] text-[#4A4E55]">
-                Free during beta · Works in the browser · Uses your customer’s photo or no photo at all
-              </p>
-            </div>
-
-            <div className="min-w-0 w-full" style={{ contain: "layout style" }}>
-              <HeroElevationShowcase
-                presets={heroPresets}
-                initialElevation={
-                  <WallElevationSvg
-                    buildSheet={initialBuildSheet}
-                    shape={heroPresets[0].shape}
-                    layer="size"
-                    drawingCode={heroPresets[0].drawingCode}
-                    svgTestId="hero-wall-elevation"
-                  />
-                }
-              />
-            </div>
-          </div>
-        </section>
+        {/* 2. Unslopped Full-Bleed Architectural Hero + Interactive Scene Switcher */}
+        <HeroElevationShowcase
+          presets={heroPresets}
+          initialElevation={
+            <WallElevationSvg
+              buildSheet={initialBuildSheet}
+              shape={heroPresets[0].shape}
+              layer="size"
+              drawingCode={heroPresets[0].drawingCode}
+              svgTestId="hero-wall-elevation"
+            />
+          }
+        />
 
         {/* 3. Three problems dealers run into */}
         <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-8">
+            <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-8">
               Three things that cost you the order
             </h2>
             <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -346,7 +259,7 @@ export default function LandingPage() {
         <section id="how-it-works" className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mb-8">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-2">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
                 How it works
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -393,7 +306,7 @@ export default function LandingPage() {
         <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mb-8">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-2">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
                 What you can model
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -435,7 +348,7 @@ export default function LandingPage() {
         <section className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mb-8">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-2">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
                 Try the numbers
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -453,7 +366,7 @@ export default function LandingPage() {
         <section id="what-you-get" className="py-12 sm:py-16 border-b border-[#DEDAD0]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mb-8">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-2">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
                 What your customer receives
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -471,7 +384,7 @@ export default function LandingPage() {
         <section className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mb-8">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-2">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
                 What is on every quote sheet
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -506,7 +419,7 @@ export default function LandingPage() {
         <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-8">
             <div className="max-w-3xl space-y-4">
-              <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A]">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 Your numbers, not ours
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -568,7 +481,7 @@ export default function LandingPage() {
               <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#9A3D1A]">
                 Pricing
               </p>
-              <h2 className="text-[28px] font-semibold tracking-[-0.015em] text-[#16171A]">
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 Free while in beta
               </h2>
               <p className="text-[16px] text-[#4A4E55]">
@@ -616,7 +529,7 @@ export default function LandingPage() {
         {/* 11. FAQ */}
         <section id="faq" className="py-12 sm:py-16 border-b border-[#DEDAD0]">
           <div className="max-w-[900px] mx-auto px-4 sm:px-6">
-            <h2 className="text-[26px] font-semibold tracking-[-0.015em] text-[#16171A] mb-8">
+            <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-8">
               Frequently asked questions
             </h2>
             <div style={BELOW_FOLD_BLOCK_STYLE} className="divide-y divide-[#DEDAD0] border-y border-[#DEDAD0] bg-[#FFFFFF]">
@@ -638,7 +551,7 @@ export default function LandingPage() {
         {/* 12. Closing CTA */}
         <section className="py-14 sm:py-20 bg-[#16171A] text-[#F5F2EC]">
           <div className="max-w-[900px] mx-auto px-4 sm:px-6 text-center space-y-5">
-            <h2 className="text-[30px] sm:text-[36px] font-semibold tracking-[-0.015em]">
+            <h2 className="font-serif text-[clamp(2rem,3vw,2.75rem)] font-normal tracking-[-0.02em] leading-[1.12]">
               Make your next mockup one you can build.
             </h2>
             <p className="text-[17px] text-[#DEDAD0] max-w-xl mx-auto">
