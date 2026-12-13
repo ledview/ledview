@@ -4,7 +4,12 @@ import React, { useRef, useState } from "react";
 import Link from "next/link";
 import type { BuildSheet, LightingEnvironment } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
-import { ArchitecturalHeroSceneSvg } from "./ArchitecturalHeroSceneSvg";
+import {
+  FacadeLV0101,
+  CurvedStageLV0204,
+  ColumnWrapLV0302,
+  CornerFasciaLV0401,
+} from "./LedSketchIllustrations";
 
 export interface HeroPresetData {
   id: string;
@@ -19,45 +24,18 @@ export interface HeroPresetData {
   summaryText: string;
 }
 
-function SceneThumbSvg({ shape, active }: { shape: ScreenShapeType; active: boolean }) {
-  const accent = active ? "#9A3D1A" : "#8A857C";
-  const stroke = "#16171A";
-  if (shape === "curved") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <path d="M12 13 Q48 24 84 13 L84 36 Q48 45 12 36 Z" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M22 17 Q48 25 74 17 L74 32 Q48 39 22 32 Z" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <path d="M35 20 V35 M48 21 V36 M61 20 V35" stroke={accent} strokeWidth="0.65" opacity="0.7" />
-      </svg>
-    );
+function renderSketchScene(id: string, className?: string, testId?: string) {
+  switch (id) {
+    case "stage":
+      return <CurvedStageLV0204 className={className} testId={testId} />;
+    case "column":
+      return <ColumnWrapLV0302 className={className} testId={testId} />;
+    case "corner":
+      return <CornerFasciaLV0401 className={className} testId={testId} />;
+    case "facade":
+    default:
+      return <FacadeLV0101 className={className} testId={testId} />;
   }
-  if (shape === "cylindrical") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <line x1="12" y1="42" x2="84" y2="42" stroke="#CCC6BA" strokeWidth="0.9" />
-        <ellipse cx="48" cy="11" rx="13" ry="4" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M35 11 V38 A13 4 0 0 0 61 38 V11" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <path d="M35 20 A13 4 0 0 0 61 20 M35 29 A13 4 0 0 0 61 29" stroke={accent} strokeWidth="0.65" fill="none" />
-      </svg>
-    );
-  }
-  if (shape === "l-shape") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <polygon points="16,13 48,8 48,39 16,36" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <polygon points="48,8 80,15 80,36 48,39" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M32 11 V38 M64 12 V38" stroke={accent} strokeWidth="0.65" opacity="0.7" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-      <polygon points="14,15 30,9 30,38 14,35" fill="#EAE5DB" stroke={stroke} strokeWidth="1" />
-      <polygon points="30,9 82,14 82,36 30,38" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-      <polygon points="35,14 70,17 70,30 35,29" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-      <path d="M46 15 V29 M58 16 V30 M35 22 L70 23" stroke={accent} strokeWidth="0.6" opacity="0.7" />
-    </svg>
-  );
 }
 
 const SHORT_TILE_NAMES: Record<string, string> = {
@@ -104,7 +82,6 @@ export function HeroElevationShowcase({
 
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   if (!preset) return null;
-  const activeSheet = fullSheets[preset.id];
 
   return (
     <section
@@ -115,19 +92,6 @@ export function HeroElevationShowcase({
     >
       {/* Vertical architectural margin hairlines framing the canvas */}
       <div className="relative max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90">
-        {/* Fine architectural square grid fading cleanly */}
-        <svg
-          className="pointer-events-none absolute inset-0 w-full h-[76%] opacity-55"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern id="lv-draft-grid" width="38" height="38" patternUnits="userSpaceOnUse">
-              <path d="M 38 0 L 0 0 0 38" fill="none" stroke="#E5E0D6" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
-        </svg>
-
         {/* 1. Spread Editorial Headline + Subcopy + CTAs FIRST so visitors read from the beginning */}
         <div className="relative px-4 sm:px-8 pt-6 pb-5 sm:pt-7 sm:pb-6 border-b border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_512px] gap-5 lg:gap-10 items-end">
           <h1 className="lv-reveal font-serif text-[clamp(2.25rem,3.6vw,3.35rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
@@ -160,19 +124,14 @@ export function HeroElevationShowcase({
           </div>
         </div>
 
-        {/* 2. Razor-Sharp 4K/Retina Vector Architectural Stage + GPU Ruling-Pen Reveal */}
+        {/* 2. Perspective Architectural Sketch Stage (1344x756 -> 16:9 native vector) + GPU Ruling-Pen Reveal */}
         <div className="relative pt-1 pb-4">
           <div
             key={preset.id}
-            className="relative w-full aspect-[16/6.3] overflow-hidden"
+            className="relative w-full aspect-[16/8.6] overflow-hidden"
           >
-            <div className="lv-pencil-reveal w-full h-full px-2 sm:px-6">
-              <ArchitecturalHeroSceneSvg
-                shape={preset.shape}
-                drawingCode={preset.drawingCode}
-                label={preset.label}
-                buildSheet={activeSheet}
-              />
+            <div className="lv-pencil-reveal w-full h-full">
+              {renderSketchScene(preset.id, "w-full h-full", "hero-wall-elevation")}
             </div>
 
             <div
@@ -189,7 +148,7 @@ export function HeroElevationShowcase({
           </div>
 
           {/* Floating Bottom-Right Monospace Spec Pill + 4-Tile Vector Scene Switcher (exact 512px width) */}
-          <div className="px-4 sm:px-8 mt-1 lg:-mt-12 relative z-10 flex flex-col items-start lg:items-end gap-2">
+          <div className="px-4 sm:px-8 mt-1 lg:-mt-16 relative z-10 flex flex-col items-start lg:items-end gap-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] spec-num text-[#16171A] shadow-[0_2px_10px_rgba(22,23,26,0.04)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#9A3D1A] shrink-0" aria-hidden="true" />
               <span>{preset.summaryText}</span>
@@ -217,8 +176,8 @@ export function HeroElevationShowcase({
                         : "border border-[#DEDAD0] hover:border-[#4A4E55]"
                     }`}
                   >
-                    <div className="relative rounded-[5px] bg-[#F5F2EC] overflow-hidden">
-                      <SceneThumbSvg shape={item.shape} active={active} />
+                    <div className="relative rounded-[5px] bg-[#F5F2EC] overflow-hidden aspect-[16/9]">
+                      {renderSketchScene(item.id, "w-full h-full pointer-events-none")}
                       {active && (
                         <span
                           className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#9A3D1A]"
