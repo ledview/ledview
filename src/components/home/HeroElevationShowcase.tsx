@@ -102,11 +102,11 @@ export function HeroElevationShowcase({
           <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
         </svg>
 
-        {/* Hero Architectural Ink-and-Wash Illustration with Realistic Zero-Lag Drafting Reveal */}
-        <div className="relative px-4 sm:px-8 pt-0 pb-3">
+        {/* Hero Architectural Ink-and-Wash Illustration spanning full 1260px canvas width */}
+        <div className="relative pt-0 pb-3">
           <div
             key={preset.id}
-            className="relative mx-auto max-w-[960px] aspect-[16/7.6] w-full overflow-hidden"
+            className="relative w-full aspect-[16/7.3] overflow-hidden"
           >
             {/* GPU-composited directional drafting sweep + brightness/contrast paper match */}
             <div className="lv-pencil-reveal w-full h-full">
@@ -117,13 +117,13 @@ export function HeroElevationShowcase({
                 fetchPriority="high"
                 decoding="async"
                 data-testid="hero-wall-elevation"
-                className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.018] contrast-[1.035] select-none pointer-events-none"
+                className="w-full h-full object-cover object-center mix-blend-multiply brightness-[1.022] contrast-[1.04] select-none pointer-events-none"
               />
             </div>
 
             {/* Subtle horizontal datum hairline that sketches & fades */}
             <div
-              className="lv-pencil-guide pointer-events-none absolute left-[10%] right-[10%] top-[54%] h-[1px] bg-[#9A3D1A]/35"
+              className="lv-pencil-guide pointer-events-none absolute left-[8%] right-[8%] top-[54%] h-[1px] bg-[#9A3D1A]/35"
               aria-hidden="true"
             />
 
@@ -137,7 +137,7 @@ export function HeroElevationShowcase({
           </div>
 
           {/* Floating Bottom-Right Monospace Spec Pill + 4-Tile Scene Switcher (exact 512px width) */}
-          <div className="mt-1 lg:-mt-12 relative z-10 flex flex-col items-start lg:items-end gap-2">
+          <div className="px-4 sm:px-8 mt-1 lg:-mt-14 relative z-10 flex flex-col items-start lg:items-end gap-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] spec-num text-[#16171A] shadow-[0_2px_10px_rgba(22,23,26,0.04)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#9A3D1A] shrink-0" aria-hidden="true" />
               <span>{preset.summaryText}</span>
