@@ -2,15 +2,10 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import type { BuildSheet, LightingEnvironment } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
 import type { ElevationLayer } from "@/components/drawings/WallElevationSvg";
-
-const HeroInteractiveElevation = dynamic(
-  () => import("./HeroInteractiveElevation").then((m) => m.HeroInteractiveElevation),
-  { ssr: false }
-);
+import { ArchitecturalHeroSceneSvg } from "./ArchitecturalHeroSceneSvg";
 
 export interface HeroPresetData {
   id: string;
@@ -73,10 +68,9 @@ const SHORT_TILE_NAMES: Record<string, string> = {
 
 export function HeroElevationShowcase({
   presets,
-  initialElevation,
 }: {
   presets: HeroPresetData[];
-  initialElevation: React.ReactNode;
+  initialElevation?: React.ReactNode;
 }) {
   const [presetId, setPresetId] = useState<string>(presets[0]?.id ?? "facade");
   const [layer, setLayer] = useState<ElevationLayer>("size");
@@ -111,7 +105,6 @@ export function HeroElevationShowcase({
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   if (!preset) return null;
   const activeSheet = fullSheets[preset.id];
-  const useInitialSsr = preset.id === presets[0]?.id && layer === "size" && !activeSheet;
 
   return (
     <section
@@ -122,7 +115,7 @@ export function HeroElevationShowcase({
     >
       {/* Subtle Architectural Drafting Grid */}
       <svg
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-55"
+        className="pointer-events-none absolute inset-0 w-full h-full opacity-60"
         aria-hidden="true"
       >
         <defs>
@@ -133,18 +126,13 @@ export function HeroElevationShowcase({
         <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
       </svg>
 
-      <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 pt-2 pb-5 sm:pb-7 space-y-4">
-        {/* Full-bleed Architectural Canvas + Controls */}
-        <div className="relative rounded-[10px] border border-[#DEDAD0] bg-[#FFFFFF]/80 p-3 sm:p-4">
-          {/* Top Bar: Drawing Code + Layer Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-[#DEDAD0] bg-[#F5F2EC] text-[12px] spec-num text-[#16171A]">
-              <span className="w-2 h-2 rounded-full bg-[#9A3D1A]" aria-hidden="true" />
-              <span>{preset.drawingCode} · {preset.label.toUpperCase()}</span>
-            </div>
-
+      <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 pt-2 pb-6 sm:pb-8">
+        {/* Open, Borderless Architectural Hero Scene directly on the drafting grid */}
+        <div className="relative">
+          {/* Subtle Top-Right Layer Switcher */}
+          <div className="flex justify-end pb-1">
             <div
-              className="inline-flex rounded-[6px] border border-[#DEDAD0] bg-[#F5F2EC] p-0.5 gap-0.5"
+              className="inline-flex rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/90 p-0.5 gap-0.5"
               role="tablist"
               aria-label="Drawing layers"
             >
@@ -164,7 +152,7 @@ export function HeroElevationShowcase({
                         void ensureFullSheets().then(() => setLayer(l));
                       }
                     }}
-                    className={`min-h-[34px] px-3 py-1 rounded-[5px] text-[13px] font-medium capitalize transition-colors duration-150 cursor-pointer ${
+                    className={`min-h-[30px] px-2.5 py-0.5 rounded-[5px] text-[12px] font-medium capitalize transition-colors duration-150 cursor-pointer ${
                       active
                         ? "bg-[#9A3D1A] text-[#FFFFFF]"
                         : "text-[#4A4E55] hover:text-[#16171A]"
@@ -177,31 +165,26 @@ export function HeroElevationShowcase({
             </div>
           </div>
 
-          {/* Live Vector Elevation */}
-          <div className="mx-auto max-w-[650px]" style={{ contain: "layout style paint" }}>
-            <div className="aspect-[880/500] w-full">
-              {useInitialSsr || !activeSheet ? (
-                initialElevation
-              ) : (
-                <HeroInteractiveElevation
-                  buildSheet={activeSheet}
-                  shape={preset.shape}
-                  layer={layer}
-                  drawingCode={preset.drawingCode}
-                />
-              )}
-            </div>
+          {/* Isometric/Perspective Architectural Drawing */}
+          <div className="mx-auto max-w-[1040px] aspect-[1120/430] w-full">
+            <ArchitecturalHeroSceneSvg
+              shape={preset.shape}
+              drawingCode={preset.drawingCode}
+              label={preset.label}
+              layer={layer}
+              buildSheet={activeSheet}
+            />
           </div>
 
-          {/* Bottom-right Spec Pill + 4-Tile Scene Switcher */}
-          <div className="mt-4 pt-3 border-t border-[#DEDAD0] flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#DEDAD0] bg-[#F5F2EC] text-[13px] spec-num text-[#16171A] self-start">
+          {/* Bottom-Right Spec Pill + 4-Tile Scene Switcher (anchored cleanly like concept) */}
+          <div className="mt-1 lg:-mt-14 relative z-10 flex flex-col items-start lg:items-end gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] sm:text-[13px] spec-num text-[#16171A]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#9A3D1A] shrink-0" aria-hidden="true" />
               <span>{preset.summaryText}</span>
             </div>
 
             <div
-              className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full sm:w-auto"
               role="group"
               aria-label="Sample wall geometries"
             >
@@ -215,7 +198,7 @@ export function HeroElevationShowcase({
                     onClick={() => {
                       void ensureFullSheets().then(() => setPresetId(item.id));
                     }}
-                    className={`text-left rounded-[6px] p-2 transition-colors duration-150 cursor-pointer bg-[#FFFFFF] ${
+                    className={`text-left rounded-[6px] p-2 transition-colors duration-150 cursor-pointer bg-[#FFFFFF]/95 sm:w-[132px] ${
                       active
                         ? "border-2 border-[#9A3D1A]"
                         : "border border-[#DEDAD0] hover:border-[#4A4E55]"
@@ -232,8 +215,8 @@ export function HeroElevationShowcase({
           </div>
         </div>
 
-        {/* Spread Editorial Headline (Left) + Concise Pitch & CTAs (Right) — Zero Eyebrow */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-6 lg:gap-12 items-end pt-2">
+        {/* Spread Editorial Headline (Left) + Concise Pitch & CTAs (Right) */}
+        <div className="mt-5 pt-5 border-t border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-6 lg:gap-12 items-end">
           <h1 className="lv-reveal font-serif text-[clamp(2.35rem,4.3vw,3.75rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
             Show the wall they’ll approve.{" "}
             <span className="italic">Quote</span> the wall you can{" "}
