@@ -4,7 +4,6 @@ import React, { useRef, useState } from "react";
 import Link from "next/link";
 import type { BuildSheet, LightingEnvironment } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
-import type { ElevationLayer } from "@/components/drawings/WallElevationSvg";
 import { ArchitecturalHeroSceneSvg } from "./ArchitecturalHeroSceneSvg";
 
 export interface HeroPresetData {
@@ -25,36 +24,38 @@ function SceneThumbSvg({ shape, active }: { shape: ScreenShapeType; active: bool
   const stroke = "#16171A";
   if (shape === "curved") {
     return (
-      <svg viewBox="0 0 80 44" className="w-full h-10" aria-hidden="true">
-        <path d="M10 12 Q40 22 70 12 L70 32 Q40 40 10 32 Z" fill="#EFEAE1" stroke={stroke} strokeWidth="1.2" />
-        <path d="M18 16 Q40 23 62 16 L62 29 Q40 35 18 29 Z" fill="#F9EDE7" stroke={accent} strokeWidth="1.2" />
-        <path d="M30 19 V32 M40 20 V33 M50 19 V32" stroke={accent} strokeWidth="0.7" opacity="0.7" />
+      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
+        <path d="M12 13 Q48 24 84 13 L84 36 Q48 45 12 36 Z" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
+        <path d="M22 17 Q48 25 74 17 L74 32 Q48 39 22 32 Z" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
+        <path d="M35 20 V35 M48 21 V36 M61 20 V35" stroke={accent} strokeWidth="0.65" opacity="0.7" />
       </svg>
     );
   }
   if (shape === "cylindrical") {
     return (
-      <svg viewBox="0 0 80 44" className="w-full h-10" aria-hidden="true">
-        <ellipse cx="40" cy="10" rx="12" ry="4" fill="#EFEAE1" stroke={stroke} strokeWidth="1.2" />
-        <path d="M28 10 V34 A12 4 0 0 0 52 34 V10" fill="#F9EDE7" stroke={accent} strokeWidth="1.2" />
-        <path d="M28 18 A12 4 0 0 0 52 18 M28 26 A12 4 0 0 0 52 26" stroke={accent} strokeWidth="0.7" fill="none" />
+      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
+        <line x1="12" y1="42" x2="84" y2="42" stroke="#CCC6BA" strokeWidth="0.9" />
+        <ellipse cx="48" cy="11" rx="13" ry="4" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
+        <path d="M35 11 V38 A13 4 0 0 0 61 38 V11" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
+        <path d="M35 20 A13 4 0 0 0 61 20 M35 29 A13 4 0 0 0 61 29" stroke={accent} strokeWidth="0.65" fill="none" />
       </svg>
     );
   }
   if (shape === "l-shape") {
     return (
-      <svg viewBox="0 0 80 44" className="w-full h-10" aria-hidden="true">
-        <polygon points="14,12 40,8 40,34 14,32" fill="#F9EDE7" stroke={accent} strokeWidth="1.2" />
-        <polygon points="40,8 66,14 66,32 40,34" fill="#EFEAE1" stroke={stroke} strokeWidth="1.2" />
-        <path d="M27 10 V33 M53 11 V33" stroke={accent} strokeWidth="0.7" opacity="0.7" />
+      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
+        <polygon points="16,13 48,8 48,39 16,36" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
+        <polygon points="48,8 80,15 80,36 48,39" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
+        <path d="M32 11 V38 M64 12 V38" stroke={accent} strokeWidth="0.65" opacity="0.7" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 80 44" className="w-full h-10" aria-hidden="true">
-      <polygon points="12,11 64,8 64,34 12,32" fill="#EFEAE1" stroke={stroke} strokeWidth="1.2" />
-      <polygon points="20,14 58,12 58,28 20,27" fill="#F9EDE7" stroke={accent} strokeWidth="1.2" />
-      <path d="M32 13 V27 M45 13 V28 M20 20 L58 20" stroke={accent} strokeWidth="0.7" opacity="0.7" />
+    <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
+      <polygon points="14,15 30,9 30,38 14,35" fill="#EAE5DB" stroke={stroke} strokeWidth="1" />
+      <polygon points="30,9 82,14 82,36 30,38" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
+      <polygon points="35,14 70,17 70,30 35,29" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
+      <path d="M46 15 V29 M58 16 V30 M35 22 L70 23" stroke={accent} strokeWidth="0.6" opacity="0.7" />
     </svg>
   );
 }
@@ -73,7 +74,6 @@ export function HeroElevationShowcase({
   initialElevation?: React.ReactNode;
 }) {
   const [presetId, setPresetId] = useState<string>(presets[0]?.id ?? "facade");
-  const [layer, setLayer] = useState<ElevationLayer>("size");
   const [fullSheets, setFullSheets] = useState<Record<string, BuildSheet>>({});
   const loadingPromiseRef = useRef<Promise<Record<string, BuildSheet>> | null>(null);
 
@@ -113,72 +113,34 @@ export function HeroElevationShowcase({
         void ensureFullSheets();
       }}
     >
-      {/* Subtle Architectural Drafting Grid */}
-      <svg
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-60"
-        aria-hidden="true"
-      >
-        <defs>
-          <pattern id="lv-draft-grid" width="48" height="48" patternUnits="userSpaceOnUse">
-            <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#E4E0D6" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
-      </svg>
+      {/* Vertical architectural margin hairlines framing the canvas */}
+      <div className="relative max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90">
+        {/* Blueprint square grid inside the architectural zone */}
+        <svg
+          className="pointer-events-none absolute inset-0 w-full h-[76%] opacity-70"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id="lv-draft-grid" width="38" height="38" patternUnits="userSpaceOnUse">
+              <path d="M 38 0 L 0 0 0 38" fill="none" stroke="#E5E0D6" strokeWidth="1" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
+        </svg>
 
-      <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 pt-2 pb-6 sm:pb-8">
-        {/* Open, Borderless Architectural Hero Scene directly on the drafting grid */}
-        <div className="relative">
-          {/* Subtle Top-Right Layer Switcher */}
-          <div className="flex justify-end pb-1">
-            <div
-              className="inline-flex rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/90 p-0.5 gap-0.5"
-              role="tablist"
-              aria-label="Drawing layers"
-            >
-              {(["size", "power", "data"] as const).map((l) => {
-                const active = layer === l;
-                return (
-                  <button
-                    key={l}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`hero-layer-${l}`}
-                    onClick={() => {
-                      if (l === "size") {
-                        setLayer(l);
-                      } else {
-                        void ensureFullSheets().then(() => setLayer(l));
-                      }
-                    }}
-                    className={`min-h-[30px] px-2.5 py-0.5 rounded-[5px] text-[12px] font-medium capitalize transition-colors duration-150 cursor-pointer ${
-                      active
-                        ? "bg-[#9A3D1A] text-[#FFFFFF]"
-                        : "text-[#4A4E55] hover:text-[#16171A]"
-                    }`}
-                  >
-                    {l}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Isometric/Perspective Architectural Drawing */}
-          <div className="mx-auto max-w-[1040px] aspect-[1120/430] w-full">
+        {/* Hero Architectural Drawing + Floating Bottom-Right Switcher */}
+        <div className="relative px-4 sm:px-8 pt-2 pb-4">
+          <div className="mx-auto max-w-[1080px] aspect-[1160/450] w-full">
             <ArchitecturalHeroSceneSvg
               shape={preset.shape}
               drawingCode={preset.drawingCode}
               label={preset.label}
-              layer={layer}
               buildSheet={activeSheet}
             />
           </div>
 
-          {/* Bottom-Right Spec Pill + 4-Tile Scene Switcher (anchored cleanly like concept) */}
-          <div className="mt-1 lg:-mt-14 relative z-10 flex flex-col items-start lg:items-end gap-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] sm:text-[13px] spec-num text-[#16171A]">
+          <div className="mt-1 lg:-mt-16 relative z-10 flex flex-col items-start lg:items-end gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] spec-num text-[#16171A] shadow-[0_2px_10px_rgba(22,23,26,0.04)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#9A3D1A] shrink-0" aria-hidden="true" />
               <span>{preset.summaryText}</span>
             </div>
@@ -198,14 +160,22 @@ export function HeroElevationShowcase({
                     onClick={() => {
                       void ensureFullSheets().then(() => setPresetId(item.id));
                     }}
-                    className={`text-left rounded-[6px] p-2 transition-colors duration-150 cursor-pointer bg-[#FFFFFF]/95 sm:w-[132px] ${
+                    className={`relative text-left rounded-[8px] p-1.5 transition-colors duration-150 cursor-pointer bg-[#FFFFFF] sm:w-[122px] shadow-[0_2px_10px_rgba(22,23,26,0.04)] ${
                       active
-                        ? "border-2 border-[#9A3D1A]"
+                        ? "border-[1.5px] border-[#9A3D1A]"
                         : "border border-[#DEDAD0] hover:border-[#4A4E55]"
                     }`}
                   >
-                    <SceneThumbSvg shape={item.shape} active={active} />
-                    <span className="block mt-1 text-[12px] font-medium text-[#16171A] truncate">
+                    <div className="relative rounded-[5px] bg-[#F5F2EC] overflow-hidden">
+                      <SceneThumbSvg shape={item.shape} active={active} />
+                      {active && (
+                        <span
+                          className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#9A3D1A]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <span className="block mt-1 px-0.5 text-[11.5px] font-medium text-[#16171A] truncate">
                       {SHORT_TILE_NAMES[item.id] ?? item.label}
                     </span>
                   </button>
@@ -215,52 +185,34 @@ export function HeroElevationShowcase({
           </div>
         </div>
 
-        {/* Spread Editorial Headline (Left) + Concise Pitch & CTAs (Right) */}
-        <div className="mt-5 pt-5 border-t border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-6 lg:gap-12 items-end">
-          <h1 className="lv-reveal font-serif text-[clamp(2.35rem,4.3vw,3.75rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
-            Show the wall they’ll approve.{" "}
+        {/* Clean Horizontal Hairline + Spread Editorial Row (exact match to concept) */}
+        <div className="relative px-4 sm:px-8 py-6 sm:py-8 border-t border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-6 lg:gap-12 items-center">
+          <h1 className="lv-reveal font-serif text-[clamp(2.35rem,3.8vw,3.45rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
+            Show the wall they’ll approve.
+            <br className="hidden sm:inline" />{" "}
             <span className="italic">Quote</span> the wall you can{" "}
             <span className="italic">build.</span>
           </h1>
 
           <div className="lv-reveal-delay-1 space-y-4">
-            <p className="text-[17px] text-[#4A4E55] leading-[1.5]">
+            <p className="text-[16px] text-[#4A4E55] leading-[1.5]">
               Drop your customer’s site photo or start an engineering elevation. Snap to exact cabinet counts and send a client approval link.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-5">
               <Link
                 href="/editor"
                 prefetch={false}
                 data-testid="hero-open-editor"
-                className="min-h-[44px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
+                className="min-h-[42px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
               >
                 Open the editor →
               </Link>
-              <Link
-                href="/editor?mode=plan"
-                prefetch={false}
-                data-testid="hero-start-plan"
-                className="min-h-[44px] px-4 py-2.5 rounded-[6px] border border-[#16171A] bg-[#FFFFFF] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:bg-[#ECE7DC] transition-colors"
-              >
-                Start without a photo
-              </Link>
               <a
-                href="#calculator"
-                data-testid="hero-try-numbers"
-                className="text-[14px] font-medium text-[#9A3D1A] underline underline-offset-4 hover:opacity-80"
+                href="#how-it-works"
+                className="text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-[#16171A]"
               >
-                Try the numbers
+                See how it calculates
               </a>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#4A4E55]">
-              <span>Free during beta · Works in the browser</span>
-              <Link
-                href={`/editor?model=${preset.modelQuery}`}
-                prefetch={false}
-                className="font-medium text-[#9A3D1A] underline underline-offset-4 hover:opacity-80"
-              >
-                Open {preset.label} in editor →
-              </Link>
             </div>
           </div>
         </div>

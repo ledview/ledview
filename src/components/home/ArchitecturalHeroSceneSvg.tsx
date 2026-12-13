@@ -3,23 +3,20 @@
 import React from "react";
 import type { BuildSheet } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
-import type { ElevationLayer } from "@/components/drawings/WallElevationSvg";
 
 /**
- * Open, borderless architectural perspective SVG scenes rendered directly on the
- * #F5F2EC drafting-paper grid (zero raster photos, zero CSS/SVG gradients).
+ * High-craft 2-point architectural perspective SVG scenes rendered directly on
+ * the #F5F2EC drafting-paper grid (zero raster photos, zero CSS/SVG gradients).
  */
 export function ArchitecturalHeroSceneSvg({
   shape,
   drawingCode,
   label,
-  layer,
   buildSheet,
 }: {
   shape: ScreenShapeType;
   drawingCode: string;
   label: string;
-  layer: ElevationLayer;
   buildSheet?: BuildSheet;
 }) {
   const widthText = buildSheet
@@ -40,84 +37,72 @@ export function ArchitecturalHeroSceneSvg({
         ? "3,000 mm"
         : "2,880 mm";
 
-  const layerTag =
-    layer === "power" && buildSheet
-      ? `POWER · ${buildSheet.power.circuits} CIRCUITS · ${buildSheet.power.maxKw.toFixed(1)} kW`
-      : layer === "data" && buildSheet
-        ? `DATA · ${buildSheet.data.portsNeeded} PORTS · ${buildSheet.pixels.resolutionW}×${buildSheet.pixels.resolutionH} PX`
-        : `${drawingCode} · ${label.toUpperCase()}`;
+  const tagText = `${drawingCode} · ${label.toUpperCase()}`;
 
   if (shape === "curved") {
     return (
       <svg
-        viewBox="0 0 1120 430"
+        viewBox="0 0 1160 450"
         className="w-full h-full select-none"
         role="img"
         aria-label={`Architectural elevation: ${label}`}
         data-testid="hero-wall-elevation"
       >
-        {/* Auditorium stage floor & proscenium */}
-        <path d="M120 350 Q560 392 1000 350 L1050 375 Q560 420 70 375 Z" fill="#EAE5DB" stroke="#16171A" strokeWidth="1.2" />
-        <path d="M160 330 Q560 368 960 330" fill="none" stroke="#8A857C" strokeWidth="1" strokeDasharray="4 4" />
-        <path d="M180 72 L180 340 M940 72 L940 340 M140 72 L980 72" stroke="#16171A" strokeWidth="1.1" fill="none" />
-        <path d="M220 92 L220 332 M900 92 L900 332" stroke="#B6B0A4" strokeWidth="0.9" fill="none" />
+        {/* Auditorium back walls & proscenium */}
+        <polygon points="160,55 1000,55 960,340 200,340" fill="#ECE7DD" stroke="#16171A" strokeWidth="1.2" />
+        <line x1="230" y1="68" x2="230" y2="335" stroke="#B4AEA2" strokeWidth="0.9" />
+        <line x1="930" y1="68" x2="930" y2="335" stroke="#B4AEA2" strokeWidth="0.9" />
+        {/* Stage deck & apron */}
+        <path d="M120 335 Q580 385 1040 335 L1075 368 Q580 422 85 368 Z" fill="#E3DDD2" stroke="#16171A" strokeWidth="1.3" />
+        <path d="M150 322 Q580 368 1010 322" fill="none" stroke="#8A857C" strokeWidth="1" strokeDasharray="4 4" />
+        {/* Stage steps */}
+        <path d="M460 368 Q580 378 700 368 L715 390 Q580 400 445 390 Z" fill="#F5F2EC" stroke="#16171A" strokeWidth="1" />
 
-        {/* Curved LED wall */}
+        {/* Curved LED Wall with dark cabinet frame */}
         <path
-          d="M270 115 Q560 172 850 115 L850 288 Q560 345 270 288 Z"
-          fill="#F4DDD0"
-          stroke="#16171A"
-          strokeWidth="1.75"
+          d="M275 112 Q580 172 885 112 L885 288 Q580 348 275 288 Z"
+          fill="#26282D"
+          transform="translate(5,4)"
+          opacity="0.22"
         />
-        {/* Cabinet grid columns along curve */}
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
-          const t = i / 10;
-          const x = 270 + (850 - 270) * t;
-          const sag = 28 * Math.sin(Math.PI * t);
-          return (
-            <line
-              key={i}
-              x1={x}
-              y1={115 + sag}
-              x2={x}
-              y2={288 + sag}
-              stroke="#9A3D1A"
-              strokeWidth="0.75"
-              opacity="0.65"
-            />
-          );
+        <path
+          d="M275 112 Q580 172 885 112 L885 288 Q580 348 275 288 Z"
+          fill="#F2D7C6"
+          stroke="#16171A"
+          strokeWidth="1.8"
+        />
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
+          const t = i / 12;
+          const x = 275 + 610 * t;
+          const sag = 30 * Math.sin(Math.PI * t);
+          return <line key={i} x1={x} y1={112 + sag} x2={x} y2={288 + sag} stroke="#9A3D1A" strokeWidth="0.7" opacity="0.65" />;
         })}
-        {[0.33, 0.66].map((v, idx) => (
+        {[0.25, 0.5, 0.75].map((v, idx) => (
           <path
             key={idx}
-            d={`M270 ${115 + 173 * v} Q560 ${172 + 173 * v} 850 ${115 + 173 * v}`}
+            d={`M275 ${112 + 176 * v} Q580 ${172 + 176 * v} 885 ${112 + 176 * v}`}
             fill="none"
             stroke="#9A3D1A"
-            strokeWidth="0.75"
+            strokeWidth="0.7"
             opacity="0.65"
           />
         ))}
+        {/* Architectural scale figure */}
+        <g stroke="#16171A" strokeWidth="1.1" fill="none" opacity="0.75">
+          <circle cx="340" cy="316" r="3.5" />
+          <path d="M340 320 L338 342 M340 342 L334 360 M340 342 L346 360" />
+        </g>
 
-        {/* Layer overlays */}
-        {layer === "power" && (
-          <path d="M310 150 H810 M310 215 H810 M310 275 H810" stroke="#9A3D1A" strokeWidth="2" strokeDasharray="6 4" fill="none" />
-        )}
-        {layer === "data" && (
-          <path d="M300 140 V280 H370 V140 H440 V280 H510 V140 H580 V280 H650 V140 H720 V280 H790 V140" stroke="#16171A" strokeWidth="1.6" fill="none" />
-        )}
-
-        {/* Dimension lines & callout */}
-        <path d="M270 90 Q560 145 850 90" fill="none" stroke="#9A3D1A" strokeWidth="1.2" />
-        <rect x="495" y="102" width="130" height="24" rx="4" fill="#F5F2EC" />
-        <text x="560" y="118" textAnchor="middle" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
-
-        <line x1="875" y1="115" x2="875" y2="288" stroke="#9A3D1A" strokeWidth="1.2" />
-        <text x="888" y="205" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
-
-        <polyline points="720,108 752,66 792,66" fill="none" stroke="#16171A" strokeWidth="1" />
-        <rect x="780" y="52" width="290" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
-        <circle cx="796" cy="65" r="3.5" fill="#9A3D1A" />
-        <text x="808" y="69" fontSize="11.5" fill="#16171A" className="spec-num">{layerTag}</text>
+        {/* Dimensions & Callout */}
+        <path d="M275 88 Q580 146 885 88" fill="none" stroke="#16171A" strokeWidth="1" />
+        <rect x="520" y="98" width="120" height="22" rx="4" fill="#F5F2EC" />
+        <text x="580" y="114" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
+        <line x1="908" y1="112" x2="908" y2="288" stroke="#16171A" strokeWidth="1" />
+        <text x="920" y="204" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
+        <polyline points="742,108 776,58 820,58" fill="none" stroke="#16171A" strokeWidth="1" />
+        <rect x="820" y="45" width="265" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
+        <circle cx="835" cy="58" r="3" fill="#9A3D1A" />
+        <text x="846" y="62" fontSize="11" fill="#16171A" className="spec-num">{tagText}</text>
       </svg>
     );
   }
@@ -125,52 +110,61 @@ export function ArchitecturalHeroSceneSvg({
   if (shape === "cylindrical") {
     return (
       <svg
-        viewBox="0 0 1120 430"
+        viewBox="0 0 1160 450"
         className="w-full h-full select-none"
         role="img"
         aria-label={`Architectural elevation: ${label}`}
         data-testid="hero-wall-elevation"
       >
-        {/* Atrium perspective lines */}
-        <polygon points="150,82 970,82 900,362 220,362" fill="none" stroke="#DEDAD0" strokeWidth="1" />
-        <line x1="220" y1="362" x2="900" y2="362" stroke="#16171A" strokeWidth="1.2" />
-        {/* Structural concrete column top & base */}
-        <path d="M485 52 L485 110 M635 52 L635 110" stroke="#16171A" strokeWidth="1.3" />
-        <path d="M485 315 L485 362 M635 315 L635 362" stroke="#16171A" strokeWidth="1.3" />
-        <ellipse cx="560" cy="362" rx="92" ry="18" fill="#EAE5DB" stroke="#16171A" strokeWidth="1.2" />
+        {/* Atrium mezzanine & colonnade */}
+        <polygon points="150,76 1010,76 920,356 240,356" fill="#ECE7DD" stroke="#16171A" strokeWidth="1.2" />
+        <line x1="205" y1="185" x2="955" y2="185" stroke="#8A857C" strokeWidth="1" />
+        <line x1="240" y1="356" x2="920" y2="356" stroke="#16171A" strokeWidth="1.3" />
+        {[290, 390, 770, 870].map((x, i) => (
+          <line key={i} x1={x} y1={85} x2={x} y2={356} stroke="#B4AEA2" strokeWidth="1" />
+        ))}
+
+        {/* Structural column core */}
+        <rect x="498" y="42" width="164" height="314" fill="#E3DDD2" stroke="#16171A" strokeWidth="1.2" />
+        <ellipse cx="580" cy="356" rx="94" ry="18" fill="#DCD6CA" stroke="#16171A" strokeWidth="1.2" />
 
         {/* Cylindrical LED wrap */}
         <path
-          d="M476 112 L476 312 A84 22 0 0 0 644 312 L644 112 Z"
-          fill="#F4DDD0"
+          d="M492 108 L492 308 A88 22 0 0 0 668 308 L668 108 Z"
+          fill="#F2D7C6"
           stroke="#16171A"
-          strokeWidth="1.75"
+          strokeWidth="1.8"
         />
-        <ellipse cx="560" cy="112" rx="84" ry="22" fill="#F9EDE7" stroke="#16171A" strokeWidth="1.5" />
-        {[-0.6, -0.2, 0.2, 0.6].map((s, i) => (
-          <line key={i} x1={560 + s * 84} y1={112 + Math.sqrt(1 - s * s) * 22} x2={560 + s * 84} y2={312 + Math.sqrt(1 - s * s) * 22} stroke="#9A3D1A" strokeWidth="0.75" opacity="0.65" />
+        <ellipse cx="580" cy="108" rx="88" ry="22" fill="#F8EAE1" stroke="#16171A" strokeWidth="1.5" />
+        {[-0.65, -0.32, 0, 0.32, 0.65].map((s, i) => (
+          <line
+            key={i}
+            x1={580 + s * 88}
+            y1={108 + Math.sqrt(1 - s * s) * 22}
+            x2={580 + s * 88}
+            y2={308 + Math.sqrt(1 - s * s) * 22}
+            stroke="#9A3D1A"
+            strokeWidth="0.7"
+            opacity="0.65"
+          />
         ))}
-        {[162, 212, 262].map((y, i) => (
-          <path key={i} d={`M476 ${y} A84 22 0 0 0 644 ${y}`} fill="none" stroke="#9A3D1A" strokeWidth="0.75" opacity="0.65" />
+        {[158, 208, 258].map((y, i) => (
+          <path key={i} d={`M492 ${y} A88 22 0 0 0 668 ${y}`} fill="none" stroke="#9A3D1A" strokeWidth="0.7" opacity="0.65" />
         ))}
+        {/* Scale figure */}
+        <g stroke="#16171A" strokeWidth="1.1" fill="none" opacity="0.75">
+          <circle cx="725" cy="316" r="3.5" />
+          <path d="M725 320 L724 342 M725 342 L720 356 M725 342 L731 356" />
+        </g>
 
-        {layer === "power" && (
-          <path d="M476 155 A84 22 0 0 0 644 155 M476 235 A84 22 0 0 0 644 235" stroke="#9A3D1A" strokeWidth="2.2" strokeDasharray="6 4" fill="none" />
-        )}
-        {layer === "data" && (
-          <path d="M500 130 V315 M540 135 V320 M580 135 V320 M620 130 V315" stroke="#16171A" strokeWidth="1.8" fill="none" />
-        )}
-
-        {/* Dimensions & Callout */}
-        <line x1="476" y1="74" x2="644" y2="74" stroke="#9A3D1A" strokeWidth="1.2" />
-        <text x="560" y="66" textAnchor="middle" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
-        <line x1="670" y1="112" x2="670" y2="312" stroke="#9A3D1A" strokeWidth="1.2" />
-        <text x="682" y="216" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
-
-        <polyline points="622,126 675,68 725,68" fill="none" stroke="#16171A" strokeWidth="1" />
-        <rect x="725" y="54" width="260" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
-        <circle cx="741" cy="67" r="3.5" fill="#9A3D1A" />
-        <text x="753" y="71" fontSize="11.5" fill="#16171A" className="spec-num">{layerTag}</text>
+        <line x1="492" y1="70" x2="668" y2="70" stroke="#16171A" strokeWidth="1" />
+        <text x="580" y="62" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
+        <line x1="690" y1="108" x2="690" y2="308" stroke="#16171A" strokeWidth="1" />
+        <text x="702" y="212" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
+        <polyline points="642,122 695,58 745,58" fill="none" stroke="#16171A" strokeWidth="1" />
+        <rect x="745" y="45" width="265" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
+        <circle cx="760" cy="58" r="3" fill="#9A3D1A" />
+        <text x="771" y="62" fontSize="11" fill="#16171A" className="spec-num">{tagText}</text>
       </svg>
     );
   }
@@ -178,162 +172,197 @@ export function ArchitecturalHeroSceneSvg({
   if (shape === "l-shape") {
     return (
       <svg
-        viewBox="0 0 1120 430"
+        viewBox="0 0 1160 450"
         className="w-full h-full select-none"
         role="img"
         aria-label={`Architectural elevation: ${label}`}
         data-testid="hero-wall-elevation"
       >
-        {/* 90-degree corner building mass */}
-        <polygon points="260,115 560,62 560,360 260,330" fill="#EAE5DB" stroke="#16171A" strokeWidth="1.3" />
-        <polygon points="560,62 860,122 860,330 560,360" fill="#F0ECE3" stroke="#16171A" strokeWidth="1.3" />
+        {/* Ground shadow */}
+        <polygon points="240,335 580,368 920,335 950,350 580,388 210,350" fill="#E3DDD2" />
+        {/* 90-degree corner architectural mass */}
+        <polygon points="260,115 580,58 580,368 260,335" fill="#ECE7DD" stroke="#16171A" strokeWidth="1.4" />
+        <polygon points="580,58 900,115 900,335 580,368" fill="#F2EFE8" stroke="#16171A" strokeWidth="1.4" />
         {/* Ground storefront mullions */}
-        {[320, 390, 460, 520].map((x, i) => (
-          <line key={i} x1={x} y1={275} x2={x} y2={336 + i * 5} stroke="#8A857C" strokeWidth="0.9" />
+        {[310, 380, 450, 520].map((x, i) => (
+          <line key={i} x1={x} y1={270} x2={x} y2={340 + i * 5} stroke="#8A857C" strokeWidth="0.9" />
         ))}
-        {[610, 680, 750, 810].map((x, i) => (
-          <line key={i} x1={x} y1={275} x2={x} y2={352 - i * 5} stroke="#8A857C" strokeWidth="0.9" />
+        {[640, 710, 780, 850].map((x, i) => (
+          <line key={i} x1={x} y1={270} x2={x} y2={358 - i * 5} stroke="#8A857C" strokeWidth="0.9" />
         ))}
 
         {/* Wrapped 90° Corner LED Fascia */}
-        <polygon points="310,136 560,94 560,248 310,256" fill="#F4DDD0" stroke="#16171A" strokeWidth="1.75" />
-        <polygon points="560,94 810,142 810,256 560,248" fill="#EED0BF" stroke="#16171A" strokeWidth="1.75" />
+        <polygon points="318,136 580,92 580,248 318,256" fill="#F2D7C6" stroke="#16171A" strokeWidth="1.8" />
+        <polygon points="580,92 842,136 842,256 580,248" fill="#EBC6B0" stroke="#16171A" strokeWidth="1.8" />
         {[1, 2, 3, 4].map((i) => {
-          const xL = 310 + ((560 - 310) * i) / 5;
-          const yLT = 136 + ((94 - 136) * i) / 5;
-          const yLB = 256 + ((248 - 256) * i) / 5;
-          const xR = 560 + ((810 - 560) * i) / 5;
-          const yRT = 94 + ((142 - 94) * i) / 5;
-          const yRB = 248 + ((256 - 248) * i) / 5;
+          const t = i / 5;
+          const xL = 318 + (580 - 318) * t;
+          const yLT = 136 + (92 - 136) * t;
+          const yLB = 256 + (248 - 256) * t;
+          const xR = 580 + (842 - 580) * t;
+          const yRT = 92 + (136 - 92) * t;
+          const yRB = 248 + (256 - 248) * t;
           return (
-            <g key={i} stroke="#9A3D1A" strokeWidth="0.75" opacity="0.65">
+            <g key={i} stroke="#9A3D1A" strokeWidth="0.7" opacity="0.65">
               <line x1={xL} y1={yLT} x2={xL} y2={yLB} />
               <line x1={xR} y1={yRT} x2={xR} y2={yRB} />
             </g>
           );
         })}
 
-        {layer === "power" && (
-          <polyline points="330,175 560,145 790,180" fill="none" stroke="#9A3D1A" strokeWidth="2.2" strokeDasharray="6 4" />
-        )}
-        {layer === "data" && (
-          <polyline points="330,220 560,200 790,225" fill="none" stroke="#16171A" strokeWidth="2" />
-        )}
-
-        {/* Dimensions & Callout */}
-        <line x1="310" y1="112" x2="560" y2="70" stroke="#9A3D1A" strokeWidth="1.2" />
-        <text x="425" y="78" textAnchor="middle" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
-        <line x1="830" y1="142" x2="830" y2="256" stroke="#9A3D1A" strokeWidth="1.2" />
-        <text x="844" y="204" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
-
-        <polyline points="675,112 710,58 755,58" fill="none" stroke="#16171A" strokeWidth="1" />
-        <rect x="755" y="44" width="270" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
-        <circle cx="771" cy="57" r="3.5" fill="#9A3D1A" />
-        <text x="783" y="61" fontSize="11.5" fill="#16171A" className="spec-num">{layerTag}</text>
+        <line x1="318" y1="114" x2="580" y2="70" stroke="#16171A" strokeWidth="1" />
+        <text x="440" y="80" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{widthText}</text>
+        <line x1="862" y1="136" x2="862" y2="256" stroke="#16171A" strokeWidth="1" />
+        <text x="876" y="200" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">{heightText}</text>
+        <polyline points="690,108 725,58 770,58" fill="none" stroke="#16171A" strokeWidth="1" />
+        <rect x="770" y="45" width="265" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
+        <circle cx="785" cy="58" r="3" fill="#9A3D1A" />
+        <text x="796" y="62" fontSize="11" fill="#16171A" className="spec-num">{tagText}</text>
       </svg>
     );
   }
 
-  // Default: 01 Facade (Isometric modern architectural building + active 8x3 LED wall)
+  // 01 Facade: Detailed 2-point architectural building perspective matching the concept image
   return (
     <svg
-      viewBox="0 0 1120 430"
+      viewBox="0 0 1160 450"
       className="w-full h-full select-none"
       role="img"
       aria-label={`Architectural elevation: ${label}`}
       data-testid="hero-wall-elevation"
     >
-      {/* Left glazed wing & entrance canopy */}
-      <polygon points="180,145 360,72 360,342 180,322" fill="#EAE5DB" stroke="#16171A" strokeWidth="1.3" />
-      <polygon points="205,152 342,96 342,258 205,270" fill="#DFDDD7" stroke="#4A4E55" strokeWidth="1" />
-      {[238, 272, 308].map((x, i) => (
-        <line key={i} x1={x} y1={138 - i * 13} x2={x} y2={267 - i * 4} stroke="#4A4E55" strokeWidth="0.9" />
-      ))}
-      <polygon points="120,275 335,256 360,264 145,284" fill="#F5F2EC" stroke="#16171A" strokeWidth="1.2" />
+      {/* Subtle architectural background wing lines */}
+      <polyline points="175,135 280,122 280,355" fill="none" stroke="#CCC6BA" strokeWidth="0.9" />
+      <line x1="175" y1="188" x2="280" y2="178" stroke="#CCC6BA" strokeWidth="0.8" />
+      <line x1="175" y1="242" x2="280" y2="236" stroke="#CCC6BA" strokeWidth="0.8" />
 
-      {/* Main architectural facade volume */}
-      <polygon points="360,72 860,124 860,340 360,342" fill="#F0ECE3" stroke="#16171A" strokeWidth="1.5" />
-      {/* Ground floor glazing & columns */}
-      <polygon points="360,265 860,275 860,340 360,342" fill="#E3DFD6" stroke="#16171A" strokeWidth="1.1" />
-      {[420, 505, 595, 685, 775].map((x, i) => (
-        <line key={i} x1={x} y1={266 + i * 1.5} x2={x} y2={341} stroke="#4A4E55" strokeWidth="1" />
-      ))}
-      {/* Plinth / steps */}
-      <line x1="140" y1="342" x2="910" y2="342" stroke="#16171A" strokeWidth="1.3" />
-      <line x1="155" y1="354" x2="885" y2="354" stroke="#8A857C" strokeWidth="0.9" />
+      {/* Ground plaza shadow & stepped podium */}
+      <polygon points="180,355 960,342 985,362 195,382" fill="#E4DFD5" />
+      <polygon points="220,345 640,348 640,374 220,368" fill="#EFEBE2" stroke="#16171A" strokeWidth="0.9" />
+      <line x1="220" y1="356" x2="640" y2="358" stroke="#8A857C" strokeWidth="0.8" />
+      <line x1="220" y1="364" x2="640" y2="366" stroke="#8A857C" strokeWidth="0.8" />
 
-      {/* Active 8x3 LED Wall mounted on facade */}
-      <polygon
-        points="402,102 740,136 740,248 402,238"
-        fill="#F4DDD0"
-        stroke="#16171A"
-        strokeWidth="1.9"
-      />
-      {/* 8 cabinet columns */}
+      {/* Left Recessed Glazed Wing */}
+      <polygon points="260,142 405,82 405,342 260,322" fill="#EAE5DB" stroke="#16171A" strokeWidth="1.3" />
+      {/* Curtain wall frame & mullions */}
+      <polygon points="274,152 392,102 392,262 274,274" fill="#DCD9D1" stroke="#4A4E55" strokeWidth="1" />
+      {[302, 332, 362].map((x, i) => (
+        <line key={i} x1={x} y1={140 - i * 12} x2={x} y2={271 - i * 3} stroke="#4A4E55" strokeWidth="0.85" />
+      ))}
+      <line x1="274" y1="194" x2="392" y2="156" stroke="#4A4E55" strokeWidth="0.85" />
+      <line x1="274" y1="234" x2="392" y2="208" stroke="#4A4E55" strokeWidth="0.85" />
+
+      {/* Cantilevered Entrance Canopy */}
+      <polygon points="200,276 392,262 410,270 218,286" fill="#F5F2EC" stroke="#16171A" strokeWidth="1.2" />
+      <polygon points="200,276 218,286 218,292 200,282" fill="#D8D2C6" stroke="#16171A" strokeWidth="0.9" />
+      <polygon points="218,286 410,270 410,276 218,292" fill="#CFC9BC" stroke="#16171A" strokeWidth="0.9" />
+
+      {/* Main Architectural Facade Volume */}
+      <polygon points="405,82 910,136 910,335 405,342" fill="#F1EDE4" stroke="#16171A" strokeWidth="1.5" />
+      {/* Parapet thickness & subtle facade panel joints */}
+      <line x1="405" y1="92" x2="910" y2="145" stroke="#CCC6BA" strokeWidth="0.8" />
+      <line x1="785" y1="123" x2="785" y2="275" stroke="#D5CFC3" strokeWidth="0.8" />
+      <line x1="848" y1="130" x2="848" y2="275" stroke="#D5CFC3" strokeWidth="0.8" />
+
+      {/* Ground-Floor Lobby Glazing & 4 Structural Piers */}
+      <polygon points="405,274 910,276 910,335 405,342" fill="#DFDBD2" stroke="#16171A" strokeWidth="1.1" />
+      {[430, 465, 500, 535, 575, 615, 655, 695, 735, 775, 815, 855].map((x, i) => (
+        <line key={i} x1={x} y1={275} x2={x} y2={339 - i * 0.3} stroke="#8A857C" strokeWidth="0.75" />
+      ))}
+      <line x1="405" y1="294" x2="910" y2="296" stroke="#8A857C" strokeWidth="0.8" />
+      {/* 4 Sturdy Square Piers */}
+      {[
+        { x: 405, w: 18, yB: 346 },
+        { x: 560, w: 18, yB: 344 },
+        { x: 702, w: 17, yB: 341 },
+        { x: 842, w: 15, yB: 338 },
+      ].map((p, i) => (
+        <g key={i}>
+          <rect x={p.x} y={274} width={p.w} height={p.yB - 274} fill="#EAE5DB" stroke="#16171A" strokeWidth="1.1" />
+          <polygon points={`${p.x},${p.yB} ${p.x + p.w},${p.yB} ${p.x + p.w - 18},${p.yB + 14} ${p.x - 18},${p.yB + 14}`} fill="#D2CCC0" opacity="0.6" />
+        </g>
+      ))}
+
+      {/* Planter beds & handrails */}
+      <polygon points="435,346 535,346 525,356 425,356" fill="#E3DDD2" stroke="#4A4E55" strokeWidth="0.9" />
+      <polygon points="365,334 388,334 388,358 365,358" fill="none" stroke="#4A4E55" strokeWidth="0.9" />
+
+      {/* Architectural Scale Figures */}
+      <g stroke="#4A4E55" strokeWidth="1" fill="none">
+        <circle cx="295" cy="316" r="3" />
+        <path d="M295 319 L294 336 M295 336 L290 350 M295 336 L299 350" />
+        <circle cx="670" cy="318" r="3.2" />
+        <path d="M670 322 L669 340 M670 340 L664 356 M670 340 L675 356" />
+        <circle cx="722" cy="322" r="3" />
+        <path d="M722 325 L721 342 M722 342 L717 356 M722 342 L727 356" />
+      </g>
+
+      {/* Proud-Mounted 8×3 Modular LED Screen with Frame Shadow */}
+      <polygon points="448,116 746,148 746,258 448,244" fill="#2A2C30" transform="translate(-5,4)" />
+      <polygon points="448,116 746,148 746,258 448,244" fill="#F1D5C3" stroke="#16171A" strokeWidth="1.75" />
+
+      {/* Highlighted Module Sub-grid Texture inside 2 cabinets */}
+      <g stroke="#9A3D1A" strokeWidth="0.45" opacity="0.45">
+        {[1, 2, 3].map((s) => (
+          <line key={`sg1-${s}`} x1={448 + (746 - 448) * (0.25 + s * 0.031)} y1={116 + s * 1} x2={448 + (746 - 448) * (0.25 + s * 0.031)} y2={160 + s * 1} />
+        ))}
+        {[1, 2, 3].map((s) => (
+          <line key={`sg2-${s}`} x1={448 + (746 - 448) * (0.125 + s * 0.031)} y1={202 + s * 1} x2={448 + (746 - 448) * (0.125 + s * 0.031)} y2={246 + s * 1} />
+        ))}
+      </g>
+
+      {/* 8 Cabinet Columns */}
       {[1, 2, 3, 4, 5, 6, 7].map((i) => {
         const t = i / 8;
-        const x = 402 + (740 - 402) * t;
-        const yT = 102 + (136 - 102) * t;
-        const yB = 238 + (248 - 238) * t;
-        return (
-          <line key={i} x1={x} y1={yT} x2={x} y2={yB} stroke="#9A3D1A" strokeWidth="0.75" opacity="0.65" />
-        );
+        const x = 448 + (746 - 448) * t;
+        const yT = 116 + (148 - 116) * t;
+        const yB = 244 + (258 - 244) * t;
+        return <line key={i} x1={x} y1={yT} x2={x} y2={yB} stroke="#9A3D1A" strokeWidth="0.8" opacity="0.7" />;
       })}
-      {/* 3 cabinet rows */}
+      {/* 3 Cabinet Rows */}
       {[1 / 3, 2 / 3].map((v, i) => (
         <line
           key={i}
-          x1={402}
-          y1={102 + (238 - 102) * v}
-          x2={740}
-          y2={136 + (248 - 136) * v}
+          x1={448}
+          y1={116 + (244 - 116) * v}
+          x2={746}
+          y2={148 + (258 - 148) * v}
           stroke="#9A3D1A"
-          strokeWidth="0.75"
-          opacity="0.65"
+          strokeWidth="0.8"
+          opacity="0.7"
         />
       ))}
-      {/* Subtle architectural CAD crosshairs on LED wall */}
-      <line x1="538" y1="146" x2="604" y2="196" stroke="#9A3D1A" strokeWidth="0.8" opacity="0.45" />
-      <line x1="604" y1="152" x2="538" y2="190" stroke="#9A3D1A" strokeWidth="0.8" opacity="0.45" />
 
-      {/* Layer overlays (Power / Data) */}
-      {layer === "power" && (
-        <g stroke="#9A3D1A" strokeWidth="2.2" strokeDasharray="6 4" fill="none">
-          <line x1="418" y1="128" x2="725" y2="158" />
-          <line x1="418" y1="172" x2="725" y2="196" />
-          <line x1="418" y1="216" x2="725" y2="230" />
-        </g>
-      )}
-      {layer === "data" && (
-        <polyline
-          points="422,122 422,222 465,224 465,126 508,130 508,226 550,228 550,134 592,138 592,230 635,232 635,142 678,146 678,234 720,236 720,150"
-          fill="none"
-          stroke="#16171A"
-          strokeWidth="1.75"
-        />
-      )}
+      {/* Architectural Crosshair & Registration Circles on LED Matrix */}
+      <line x1="597" y1="168" x2="634" y2="208" stroke="#9A3D1A" strokeWidth="0.8" opacity="0.55" />
+      <line x1="634" y1="172" x2="597" y2="205" stroke="#9A3D1A" strokeWidth="0.8" opacity="0.55" />
+      <circle cx="542" cy="146" r="11" fill="none" stroke="#9A3D1A" strokeWidth="0.75" opacity="0.5" />
+      <circle cx="652" cy="232" r="10" fill="none" stroke="#9A3D1A" strokeWidth="0.75" opacity="0.5" />
 
-      {/* Angled Dimension Arrows (7,680 mm width x 2,880 mm height) */}
-      <line x1="402" y1="80" x2="740" y2="114" stroke="#9A3D1A" strokeWidth="1.2" />
-      <line x1="402" y1="73" x2="402" y2="92" stroke="#16171A" strokeWidth="1" />
-      <line x1="740" y1="107" x2="740" y2="126" stroke="#16171A" strokeWidth="1" />
-      <text x="571" y="84" textAnchor="middle" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">
+      {/* Angled Dimension Line (7,680 mm) */}
+      <line x1="448" y1="90" x2="746" y2="122" stroke="#16171A" strokeWidth="0.95" />
+      <line x1="448" y1="83" x2="448" y2="105" stroke="#16171A" strokeWidth="0.9" />
+      <line x1="746" y1="115" x2="746" y2="137" stroke="#16171A" strokeWidth="0.9" />
+      <line x1="443" y1="95" x2="453" y2="85" stroke="#16171A" strokeWidth="1" />
+      <line x1="741" y1="127" x2="751" y2="117" stroke="#16171A" strokeWidth="1" />
+      <text x="597" y="92" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">
         {widthText}
       </text>
 
-      <line x1="762" y1="136" x2="762" y2="248" stroke="#9A3D1A" strokeWidth="1.2" />
-      <line x1="754" y1="136" x2="770" y2="136" stroke="#16171A" strokeWidth="1" />
-      <line x1="754" y1="248" x2="770" y2="248" stroke="#16171A" strokeWidth="1" />
-      <text x="776" y="196" fontSize="13" fontWeight="600" fill="#16171A" className="spec-num">
+      {/* Vertical Dimension Line (2,880 mm) */}
+      <line x1="768" y1="148" x2="768" y2="258" stroke="#16171A" strokeWidth="0.95" />
+      <line x1="761" y1="148" x2="775" y2="148" stroke="#16171A" strokeWidth="0.9" />
+      <line x1="761" y1="258" x2="775" y2="258" stroke="#16171A" strokeWidth="0.9" />
+      <text x="782" y="207" fontSize="12.5" fontWeight="600" fill="#16171A" className="spec-num">
         {heightText}
       </text>
 
-      {/* Leader Callout Pill */}
-      <polyline points="645,104 680,58 725,58" fill="none" stroke="#16171A" strokeWidth="1" />
-      <rect x="725" y="44" width="275" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
-      <circle cx="741" cy="57" r="3.5" fill="#9A3D1A" />
-      <text x="753" y="61" fontSize="11.5" fill="#16171A" className="spec-num">
-        {layerTag}
+      {/* Leader Line & Floating Callout Pill */}
+      <polyline points="660,113 692,68 745,68" fill="none" stroke="#16171A" strokeWidth="0.95" />
+      <rect x="745" y="55" width="248" height="26" rx="13" fill="#FFFFFF" stroke="#DEDAD0" />
+      <circle cx="760" cy="68" r="3" fill="#9A3D1A" />
+      <text x="771" y="72" fontSize="11" fill="#16171A" className="spec-num">
+        {tagText}
       </text>
     </svg>
   );
