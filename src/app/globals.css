@@ -110,7 +110,7 @@ body:has(.editor-theme) {
 @keyframes lvPencilSweep {
   0% {
     clip-path: inset(0 100% 0 0);
-    opacity: 0.72;
+    opacity: 0.78;
   }
   100% {
     clip-path: inset(0 0% 0 0);
@@ -118,24 +118,19 @@ body:has(.editor-theme) {
   }
 }
 
-@keyframes lvPencilNibGlide {
+@keyframes lvRulingHairline {
   0% {
-    transform: translate3d(4%, 14%, 0) rotate(-18deg);
+    transform: translate3d(0%, 0, 0);
     opacity: 0;
   }
-  12% {
-    opacity: 0.95;
+  10% {
+    opacity: 0.75;
   }
-  60% {
-    transform: translate3d(54%, -6%, 0) rotate(-10deg);
-    opacity: 0.95;
-  }
-  88% {
-    transform: translate3d(92%, 6%, 0) rotate(-14deg);
-    opacity: 0.85;
+  85% {
+    opacity: 0.55;
   }
   100% {
-    transform: translate3d(98%, 2%, 0) rotate(-12deg);
+    transform: translate3d(100%, 0, 0);
     opacity: 0;
   }
 }
@@ -143,11 +138,11 @@ body:has(.editor-theme) {
 @keyframes lvPencilGuideLine {
   0% {
     transform: scaleX(0);
-    opacity: 0.55;
+    opacity: 0.45;
   }
   75% {
     transform: scaleX(1);
-    opacity: 0.35;
+    opacity: 0.25;
   }
   100% {
     transform: scaleX(1);
@@ -156,18 +151,18 @@ body:has(.editor-theme) {
 }
 
 .lv-pencil-reveal {
-  animation: lvPencilSweep 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lvPencilSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: clip-path, opacity;
 }
 
-.lv-pencil-nib {
-  animation: lvPencilNibGlide 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+.lv-ruling-hairline {
+  animation: lvRulingHairline 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .lv-pencil-guide {
   transform-origin: left center;
-  animation: lvPencilGuideLine 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lvPencilGuideLine 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 

@@ -218,56 +218,62 @@ export default function LandingPage() {
           }
         />
 
-        {/* 3. Three problems dealers run into */}
-        <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-8">
-              Three things that cost you the order
-            </h2>
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <article className="bg-[#FFFFFF] border border-[#DEDAD0] rounded-[6px] p-6 space-y-2">
-                <h3 className="text-[19px] font-semibold text-[#16171A]">
-                  1. Waiting days for a concept mockup
-                </h3>
-                <p className="text-[15px] text-[#4A4E55]">
-                  Customers decide faster when they can inspect a clear placement and specification first. Build the mockup and quote sheet on your laptop in a couple of minutes.
-                </p>
-              </article>
+        {/* 3. Three problems dealers run into — Sticky 40/60 Architectural Ledger (zero boxy cards) */}
+        <section className="border-b border-[#DEDAD0]">
+          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-2">
+              <span className="block text-[12px] spec-num text-[#9A3D1A]">01 / THE BOTTLENECK</span>
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+                Three things that cost you the order
+              </h2>
+            </div>
 
-              <article className="bg-[#FFFFFF] border border-[#DEDAD0] rounded-[6px] p-6 space-y-2">
-                <h3 className="text-[19px] font-semibold text-[#16171A]">
-                  2. Quoting a size you cannot actually assemble
-                </h3>
-                <p className="text-[15px] text-[#4A4E55]">
-                  Hand-drawn boxes ignore physical cabinet dimensions. LedView rounds straight to buildable columns and rows, flags locked arc angles, and keeps Indicative geometry labeled clearly.
-                </p>
-              </article>
-
-              <article className="bg-[#FFFFFF] border border-[#DEDAD0] rounded-[6px] p-6 space-y-2">
-                <h3 className="text-[19px] font-semibold text-[#16171A]">
-                  3. Power and port surprises after sign-off
-                </h3>
-                <p className="text-[15px] text-[#4A4E55]">
-                  Every placement updates breaker circuits, 3-phase balance, data port chains, heat load, and total weight live as you edit size or pitch.
-                </p>
-              </article>
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 divide-y divide-[#DEDAD0] border-y border-[#DEDAD0]">
+              {[
+                {
+                  num: "01",
+                  title: "Waiting days for a concept mockup",
+                  desc: "Customers decide faster when they can inspect a clear placement and specification first. Build the mockup and quote sheet on your laptop in a couple of minutes.",
+                },
+                {
+                  num: "02",
+                  title: "Quoting a size you cannot actually assemble",
+                  desc: "Hand-drawn boxes ignore physical cabinet dimensions. LedView rounds straight to buildable columns and rows, flags locked arc angles, and keeps Indicative geometry labeled clearly.",
+                },
+                {
+                  num: "03",
+                  title: "Power and port surprises after sign-off",
+                  desc: "Every placement updates breaker circuits, 3-phase balance, data port chains, heat load, and total weight live as you edit size or pitch.",
+                },
+              ].map((item) => (
+                <article key={item.num} className="py-6 grid grid-cols-1 sm:grid-cols-[56px_minmax(0,1fr)] gap-2 sm:gap-4 items-baseline">
+                  <span className="text-[13px] spec-num text-[#9A3D1A]">{item.num}</span>
+                  <div className="space-y-1.5">
+                    <h3 className="text-[18px] font-semibold text-[#16171A]">{item.title}</h3>
+                    <p className="text-[15px] text-[#4A4E55] leading-[1.55]">{item.desc}</p>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* 4. How it works (3 technical SVG line diagrams — zero raster photos) */}
-        <section id="how-it-works" className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
-                How it works
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
+        {/* 4. How it works — Hairline-divided 3-column architectural workflow */}
+        <section id="how-it-works" className="border-b border-[#DEDAD0] bg-[#FFFFFF]">
+          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#DEDAD0]">
+              <div className="space-y-1.5">
+                <span className="block text-[12px] spec-num text-[#9A3D1A]">02 / WORKFLOW</span>
+                <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+                  How it works
+                </h2>
+              </div>
+              <p className="text-[15px] text-[#4A4E55] max-w-md">
                 From your customer’s site photo—or from a blank elevation drawing—to a buildable quote in three steps.
               </p>
             </div>
 
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DEDAD0] border-b border-[#DEDAD0]">
               {[
                 {
                   step: 1 as const,
@@ -285,14 +291,11 @@ export default function LandingPage() {
                   desc: "Pick any cabinet product to verify whole-cabinet fit, circuits, ports, PDF proposal, and a view-only client approval link.",
                 },
               ].map((s) => (
-                <div
-                  key={s.step}
-                  className="border border-[#DEDAD0] bg-[#F5F2EC] rounded-[6px] overflow-hidden flex flex-col"
-                >
-                  <div className="p-3 bg-[#FFFFFF] border-b border-[#DEDAD0]">
+                <div key={s.step} className="py-6 md:px-6 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-4">
+                  <div className="bg-[#F5F2EC]/60 border border-[#DEDAD0] p-3">
                     <LazyHowItWorksStepSvg step={s.step} />
                   </div>
-                  <div className="p-5 space-y-1.5">
+                  <div className="space-y-1.5">
                     <h3 className="text-[17px] font-semibold text-[#16171A]">{s.title}</h3>
                     <p className="text-[15px] text-[#4A4E55]">{s.desc}</p>
                   </div>
@@ -302,26 +305,26 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 5. What you can model — 5 architectural shape diagrams */}
-        <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
-                What you can model
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
+        {/* 5. What you can model — Hairline specimen strip */}
+        <section className="border-b border-[#DEDAD0]">
+          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8">
+              <div className="space-y-1.5">
+                <span className="block text-[12px] spec-num text-[#9A3D1A]">03 / GEOMETRIES</span>
+                <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+                  What you can model
+                </h2>
+              </div>
+              <p className="text-[15px] text-[#4A4E55] max-w-md">
                 Five LED installation geometries drawn with exact cabinet counts, corner seams, and arc depth constraints.
               </p>
             </div>
 
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-[#DEDAD0] border border-[#DEDAD0] bg-[#FFFFFF]">
               {MODEL_CARDS.map((card) => (
-                <div
-                  key={card.shape}
-                  className="bg-[#FFFFFF] border border-[#DEDAD0] rounded-[6px] overflow-hidden flex flex-col justify-between"
-                >
+                <div key={card.shape} className="flex flex-col justify-between">
                   <div>
-                    <div className="p-2.5 border-b border-[#DEDAD0] bg-[#F5F2EC]">
+                    <div className="p-2.5 border-b border-[#DEDAD0] bg-[#F5F2EC]/70">
                       <LazyShapeDiagramSvg shape={card.shape} />
                     </div>
                     <div className="p-4 space-y-1.5">
@@ -497,20 +500,20 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#DEDAD0] border border-[#DEDAD0] bg-[#F5F2EC]">
               {(Object.values(PLANS) as PlanDefinition[]).map((plan) => (
                 <div
                   key={plan.id}
-                  className="bg-[#F5F2EC] border border-[#DEDAD0] rounded-[6px] p-5 flex flex-col justify-between space-y-4"
+                  className="p-6 flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-[18px] font-semibold text-[#16171A]">{plan.name}</h3>
-                      <span className="text-[13px] font-medium text-[#9A3D1A]">
-                        {plan.id === "free" ? "Active now" : "Planned after beta"}
+                      <span className="text-[12px] spec-num text-[#9A3D1A]">
+                        {plan.id === "free" ? "ACTIVE NOW" : "PLANNED"}
                       </span>
                     </div>
-                    <p className="text-[22px] font-semibold spec-num text-[#16171A]">
+                    <p className="text-[24px] font-semibold spec-num text-[#16171A]">
                       {plan.priceMonthlyUsd != null ? `$${plan.priceMonthlyUsd}/mo` : "$0 during beta"}
                     </p>
                     <p className="text-[14px] text-[#4A4E55]">{plan.tagline}</p>
@@ -526,22 +529,25 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 11. FAQ */}
-        <section id="faq" className="py-12 sm:py-16 border-b border-[#DEDAD0]">
-          <div className="max-w-[900px] mx-auto px-4 sm:px-6">
-            <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-8">
-              Frequently asked questions
-            </h2>
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="divide-y divide-[#DEDAD0] border-y border-[#DEDAD0] bg-[#FFFFFF]">
+        {/* 11. FAQ — Sticky Editorial Split */}
+        <section id="faq" className="border-b border-[#DEDAD0]">
+          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-2">
+              <span className="block text-[12px] spec-num text-[#9A3D1A]">07 / QUESTIONS</span>
+              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+                Frequently asked questions
+              </h2>
+            </div>
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 divide-y divide-[#DEDAD0] border-y border-[#DEDAD0]">
               {FAQ_ITEMS.map((item) => (
-                <details key={item.q} className="group p-5">
+                <details key={item.q} className="group py-5">
                   <summary className="list-none flex items-center justify-between gap-4 cursor-pointer font-semibold text-[17px] text-[#16171A]">
                     <span>{item.q}</span>
                     <span className="text-[#9A3D1A] text-[20px] leading-none group-open:rotate-45 transition-transform">
                       +
                     </span>
                   </summary>
-                  <p className="mt-3 text-[15px] text-[#4A4E55]">{item.a}</p>
+                  <p className="mt-3 text-[15px] text-[#4A4E55] leading-[1.55]">{item.a}</p>
                 </details>
               ))}
             </div>
