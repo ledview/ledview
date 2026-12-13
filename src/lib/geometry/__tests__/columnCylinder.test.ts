@@ -1,10 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   buildColumnSubdivisionAnglesDeg,
+  checkColumnSilhouetteAspectMismatch,
   clampEllipseOpenness,
   computeColumnPhysicalModel,
   defaultEllipseOpennessFromPhoto,
   evaluateColumnSilhouettePoint,
+  matchColumnCornersToRatio,
   snapCircumferenceToCabinets,
   snapDiameterToCabinets,
 } from "../columnMath";
@@ -191,5 +193,25 @@ describe("Phase 2: Round Column Cylindrical Model", () => {
       shape: "cylindrical",
     });
     expect(flexBuild.warnings.some((w) => w.code === "column_facet_angle_too_large")).toBe(false);
+  });
+
+  it("detects column silhouette aspect mismatch vs Diameter:Height and matches corners to Ø:H", () => {
+    // Wide 1.66:1 silhouette on a Ø 1273 mm x 2250 mm tall column
+    const diameterMm = Math.round(4000 / Math.PI);
+    const heightMm = 2250;
+    const wideCorners: CornerPoints = {
+      topLeft: { x: 200, y: 200 },
+      topRight: { x: 698, y: 200 },
+      bottomRight: { x: 698, y: 500 },
+      bottomLeft: { x: 200, y: 500 },
+    };
+    const mismatch = checkColumnSilhouetteAspectMismatch(wideCorners, diameterMm, heightMm);
+    expect(mismatch.isOff).toBe(true);
+    expect(mismatch.physicalAspect).toBeCloseTo(diameterMm / heightMm, 2);
+
+    const matched = matchColumnCornersToRatio(wideCorners, diameterMm, heightMm, true);
+    const afterMatch = checkColumnSilhouetteAspectMismatch(matched, diameterMm, heightMm);
+    expect(afterMatch.isOff).toBe(false);
+    expect(Math.abs(afterMatch.silhouetteAspect - afterMatch.physicalAspect)).toBeLessThan(0.01);
   });
 });

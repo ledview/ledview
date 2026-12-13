@@ -568,10 +568,10 @@ export const LedScreen: React.FC<LedScreenProps> = ({
           content || webglActive
             ? "transparent"
             : isSelected
-            ? "rgba(14, 165, 233, 0.22)"
-            : "rgba(15, 23, 42, 0.65)"
+            ? "rgba(240, 160, 60, 0.16)"
+            : "rgba(22, 23, 26, 0.65)"
         }
-        stroke={isSelected ? "#38bdf8" : "rgba(255, 255, 255, 0.4)"}
+        stroke={isSelected ? "#F0A03C" : "rgba(255, 255, 255, 0.45)"}
         strokeWidth={isSelected ? 2 : 1}
         shadowColor="black"
         shadowBlur={isSelected ? 8 : 4}
@@ -581,15 +581,15 @@ export const LedScreen: React.FC<LedScreenProps> = ({
       {/* 2B. Physical Dimension Marker (Width × Height in mm) */}
       {isSelected && config.physicalSpec && (
         <Group
-          x={(bounds.minX + bounds.maxX) / 2 - 65}
-          y={bounds.minY - 24}
+          x={(bounds.minX + bounds.maxX) / 2 - 80}
+          y={bounds.minY - 26}
           listening={false}
         >
           <Rect
-            width={130}
-            height={18}
-            fill="rgba(9, 9, 11, 0.9)"
-            stroke="rgba(56, 189, 248, 0.5)"
+            width={160}
+            height={22}
+            fill="rgba(22, 23, 26, 0.92)"
+            stroke="rgba(240, 160, 60, 0.65)"
             strokeWidth={1}
             cornerRadius={4}
             shadowColor="black"
@@ -598,14 +598,14 @@ export const LedScreen: React.FC<LedScreenProps> = ({
           />
           <Text
             text={`${config.physicalSpec.widthMm} × ${config.physicalSpec.heightMm} mm`}
-            width={130}
-            height={18}
+            width={160}
+            height={22}
             align="center"
             verticalAlign="middle"
-            fontSize={9.5}
+            fontSize={12}
             fontFamily="monospace"
             fontStyle="bold"
-            fill="#7dd3fc"
+            fill="#ECE9E3"
           />
         </Group>
       )}
@@ -677,12 +677,12 @@ export const LedScreen: React.FC<LedScreenProps> = ({
             stroke={
               config.showCabinetGrid
                 ? content
-                  ? "rgba(56, 225, 255, 0.5)"
-                  : "rgba(56, 225, 255, 0.65)"
+                  ? "rgba(240, 160, 60, 0.48)"
+                  : "rgba(240, 160, 60, 0.65)"
                 : isSelected
                 ? content
                   ? "rgba(255, 255, 255, 0.16)"
-                  : "rgba(56, 189, 248, 0.35)"
+                  : "rgba(240, 160, 60, 0.35)"
                 : "rgba(255, 255, 255, 0.06)"
             }
             strokeWidth={config.showCabinetGrid ? 1 : 0.75}
@@ -701,8 +701,8 @@ export const LedScreen: React.FC<LedScreenProps> = ({
         <Rect
           width={BADGE_WIDTH}
           height={BADGE_HEIGHT}
-          fill="rgba(9, 9, 11, 0.88)"
-          stroke={isSelected ? "#38bdf8" : "rgba(255, 255, 255, 0.2)"}
+          fill="rgba(22, 23, 26, 0.9)"
+          stroke={isSelected ? "#F0A03C" : "rgba(255, 255, 255, 0.22)"}
           strokeWidth={1}
           cornerRadius={12}
           shadowColor="black"
@@ -715,10 +715,10 @@ export const LedScreen: React.FC<LedScreenProps> = ({
           height={BADGE_HEIGHT}
           align="center"
           verticalAlign="middle"
-          fontSize={10}
+          fontSize={12}
           fontFamily="sans-serif"
           fontStyle={isSelected ? "bold" : "normal"}
-          fill={isSelected ? "#7dd3fc" : "#a1a1aa"}
+          fill={isSelected ? "#F0A03C" : "#ECE9E3"}
         />
       </Group>
 
@@ -727,12 +727,12 @@ export const LedScreen: React.FC<LedScreenProps> = ({
         activeHandles.map(({ key, label, pt, offset, isSpine, isArc }) => {
           const isArcHandle = isArc ?? false;
           const handleRadius = isArcHandle ? 12 : isSpine ? 13 : 11;
-          const handleFill = isArcHandle ? "#f59e0b" : isSpine ? "#38bdf8" : "#ffffff";
-          const handleStroke = isArcHandle ? "#b45309" : isSpine ? "#0369a1" : "#0284c7";
-          const badgeFill = isArcHandle ? "rgba(180, 83, 9, 0.95)" : "rgba(15, 23, 42, 0.95)";
-          const badgeStroke = isArcHandle ? "#f59e0b" : isSpine ? "#38bdf8" : "rgba(255, 255, 255, 0.4)";
-          const badgeTextColor = isArcHandle ? "#fef3c7" : isSpine ? "#38bdf8" : "#f8fafc";
-          const badgeWidth = isArcHandle ? 30 : isSpine ? 26 : 22;
+          const handleFill = isArcHandle || isSpine ? "#F0A03C" : "#FFFFFF";
+          const handleStroke = isArcHandle || isSpine ? "#1A1306" : "#F0A03C";
+          const badgeFill = isArcHandle || isSpine ? "rgba(29, 31, 34, 0.96)" : "rgba(22, 23, 26, 0.96)";
+          const badgeStroke = isArcHandle || isSpine ? "#F0A03C" : "rgba(255, 255, 255, 0.55)";
+          const badgeTextColor = isArcHandle || isSpine ? "#F0A03C" : "#FFFFFF";
+          const badgeWidth = isArcHandle ? 36 : isSpine ? 32 : 28;
 
           return (
             <Group key={`handle-group-${key}`}>
@@ -788,7 +788,7 @@ export const LedScreen: React.FC<LedScreenProps> = ({
               >
                 <Rect
                   width={badgeWidth}
-                  height={16}
+                  height={20}
                   fill={badgeFill}
                   stroke={badgeStroke}
                   strokeWidth={1}
@@ -800,10 +800,10 @@ export const LedScreen: React.FC<LedScreenProps> = ({
                 <Text
                   text={label}
                   width={badgeWidth}
-                  height={16}
+                  height={20}
                   align="center"
                   verticalAlign="middle"
-                  fontSize={9.5}
+                  fontSize={12}
                   fontStyle="bold"
                   fontFamily="monospace"
                   fill={badgeTextColor}

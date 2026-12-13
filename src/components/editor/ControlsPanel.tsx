@@ -70,9 +70,11 @@ import {
 import { computeArcSpec, type ArcDirection } from "@/lib/geometry/arcMath";
 import { solveSafeCurvedArcPose } from "@/lib/geometry/curvedPose";
 import {
+  checkColumnSilhouetteAspectMismatch,
   clampEllipseOpenness,
   computeColumnPhysicalModel,
   defaultEllipseOpennessFromPhoto,
+  matchColumnCornersToRatio,
   snapCircumferenceToCabinets,
   snapDiameterToCabinets,
 } from "@/lib/geometry/columnMath";
@@ -998,6 +1000,101 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = React.memo(function C
                 )}
               </div>
 
+              {currentShape === "cylindrical" ? (() => {
+                const colModel = computeColumnPhysicalModel(
+                  buildSheet.size.cols,
+                  activeProduct.cabinetMm.w,
+                  activeProduct
+                );
+                return (
+                  <div className="grid grid-cols-3 gap-2 items-end">
+                    <div>
+                      <label
+                        htmlFor="column-circumference-mm"
+                        className="flex items-center gap-1 text-[13px] text-[var(--text-2)] mb-1"
+                      >
+                        <span>Circumference (mm)</span>
+                      </label>
+                      <input
+                        id="column-circumference-mm"
+                        type="number"
+                        data-testid="column-circumference-input"
+                        key={`circ-${Math.round(colModel.circumferenceMm)}`}
+                        defaultValue={Math.round(colModel.circumferenceMm)}
+                        min={activeProduct.cabinetMm.w * 3}
+                        step={activeProduct.cabinetMm.w}
+                        onBlur={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v) && v > 0) {
+                            const snapped = snapCircumferenceToCabinets(v, activeProduct.cabinetMm.w, 3);
+                            onUpdatePhysicalSpec?.(selectedScreen.id, {
+                              widthMm: snapped.snappedCircumferenceMm,
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        }}
+                        className="w-full min-h-[44px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[15px] font-semibold spec-num text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="column-diameter-mm"
+                        className="flex items-center gap-1 text-[13px] text-[var(--text-2)] mb-1"
+                      >
+                        <span>Diameter (mm)</span>
+                      </label>
+                      <input
+                        id="column-diameter-mm"
+                        type="number"
+                        data-testid="column-diameter-input"
+                        key={`diam-${Math.round(colModel.diameterMm)}`}
+                        defaultValue={Math.round(colModel.diameterMm)}
+                        min={150}
+                        step={50}
+                        onBlur={(e) => {
+                          const d = parseFloat(e.target.value);
+                          if (Number.isFinite(d) && d > 0) {
+                            const snapped = snapDiameterToCabinets(d, activeProduct.cabinetMm.w, 3);
+                            onUpdatePhysicalSpec?.(selectedScreen.id, {
+                              widthMm: snapped.snappedCircumferenceMm,
+                            });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        }}
+                        className="w-full min-h-[44px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[15px] font-semibold spec-num text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="quote-height-mm"
+                        className="flex items-center gap-1 text-[13px] text-[var(--text-2)] mb-1"
+                      >
+                        <span>Height (mm)</span>
+                      </label>
+                      <input
+                        id="quote-height-mm"
+                        type="number"
+                        min={100}
+                        max={100000}
+                        step={50}
+                        value={draftHeight}
+                        onChange={(e) => setDraftHeight(e.target.value)}
+                        onBlur={commitHeight}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitHeight();
+                        }}
+                        className="w-full min-h-[44px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[15px] font-semibold spec-num text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                  </div>
+                );
+              })() : (
               <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
                 <div>
                   <label
@@ -1068,6 +1165,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = React.memo(function C
                   />
                 </div>
               </div>
+              )}
 
               {/* Calibrate from known photo reference preset */}
               {onStartReferenceScale && (
@@ -1387,6 +1485,11 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = React.memo(function C
                 activeProduct.cabinetMm.w,
                 activeProduct
               );
+              const aspectCheck = checkColumnSilhouetteAspectMismatch(
+                cylGeom.corners,
+                colModel.diameterMm,
+                buildSheet.size.buildableHeightMm
+              );
 
               return (
                 <section
@@ -1400,58 +1503,35 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = React.memo(function C
                     </span>
                   </div>
 
-                  {/* Diameter & Circumference (snap to whole cabinets) */}
-                  <div className="grid grid-cols-2 gap-2 text-[13px]">
-                    <label className="space-y-1">
-                      <span className="text-[var(--text-2)] block">Circumference (mm)</span>
-                      <input
-                        type="number"
-                        data-testid="column-circumference-input"
-                        key={`circ-${Math.round(colModel.circumferenceMm)}`}
-                        defaultValue={Math.round(colModel.circumferenceMm)}
-                        min={activeProduct.cabinetMm.w * 3}
-                        step={activeProduct.cabinetMm.w}
-                        onBlur={(e) => {
-                          const v = parseFloat(e.target.value);
-                          if (Number.isFinite(v) && v > 0) {
-                            const snapped = snapCircumferenceToCabinets(v, activeProduct.cabinetMm.w, 3);
-                            onUpdatePhysicalSpec?.(selectedScreen.id, {
-                              widthMm: snapped.snappedCircumferenceMm,
-                            });
-                          }
+                  {aspectCheck.isOff && (
+                    <div
+                      data-testid="column-aspect-mismatch-warning"
+                      className="text-[13px] text-[var(--warn)] bg-[var(--raised)] border border-[var(--warn)] rounded-[6px] p-2 space-y-1.5"
+                    >
+                      <div>Column edges look off: check the left and right edges</div>
+                      <button
+                        type="button"
+                        data-testid="column-match-to-size-btn"
+                        onClick={() => {
+                          const matched = matchColumnCornersToRatio(
+                            cylGeom.corners,
+                            colModel.diameterMm,
+                            buildSheet.size.buildableHeightMm,
+                            false
+                          );
+                          onUpdateScreen(selectedScreen.id, {
+                            geometry: {
+                              ...cylGeom,
+                              corners: matched,
+                            },
+                          });
                         }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                        }}
-                        className="w-full min-h-[38px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
-                      />
-                    </label>
-
-                    <label className="space-y-1">
-                      <span className="text-[var(--text-2)] block">Diameter (mm)</span>
-                      <input
-                        type="number"
-                        data-testid="column-diameter-input"
-                        key={`diam-${Math.round(colModel.diameterMm)}`}
-                        defaultValue={Math.round(colModel.diameterMm)}
-                        min={150}
-                        step={50}
-                        onBlur={(e) => {
-                          const d = parseFloat(e.target.value);
-                          if (Number.isFinite(d) && d > 0) {
-                            const snapped = snapDiameterToCabinets(d, activeProduct.cabinetMm.w, 3);
-                            onUpdatePhysicalSpec?.(selectedScreen.id, {
-                              widthMm: snapped.snappedCircumferenceMm,
-                            });
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                        }}
-                        className="w-full min-h-[38px] px-2 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] text-[var(--text)] spec-num"
-                      />
-                    </label>
-                  </div>
+                        className="min-h-[40px] px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--accent)] text-[var(--accent)] text-[13px] font-medium cursor-pointer"
+                      >
+                        Match to size
+                      </button>
+                    </div>
+                  )}
 
                   {/* Ellipse Openness (0 to 0.35) */}
                   <div className="space-y-1 text-[13px]">

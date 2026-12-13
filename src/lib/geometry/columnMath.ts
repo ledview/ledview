@@ -199,3 +199,79 @@ export function evaluateColumnSilhouettePoint(
     y: cy + r * sinPhi * ty + k * r * cosPhi * ey,
   };
 }
+
+export interface ColumnAspectCheck {
+  isOff: boolean;
+  silhouetteAspect: number;
+  physicalAspect: number;
+  mismatchRatio: number;
+}
+
+/**
+ * Compares the dragged silhouette width:height ratio against physical Diameter:Height.
+ */
+export function checkColumnSilhouetteAspectMismatch(
+  corners: CornerPoints,
+  diameterMm: number,
+  heightMm: number,
+  threshold: number = 0.15
+): ColumnAspectCheck {
+  const wTop = Math.hypot(corners.topRight.x - corners.topLeft.x, corners.topRight.y - corners.topLeft.y);
+  const wBot = Math.hypot(corners.bottomRight.x - corners.bottomLeft.x, corners.bottomRight.y - corners.bottomLeft.y);
+  const hLeft = Math.hypot(corners.bottomLeft.x - corners.topLeft.x, corners.bottomLeft.y - corners.topLeft.y);
+  const hRight = Math.hypot(corners.bottomRight.x - corners.topRight.x, corners.bottomRight.y - corners.topRight.y);
+
+  const silW = Math.max(1, (wTop + wBot) / 2);
+  const silH = Math.max(1, (hLeft + hRight) / 2);
+  const silhouetteAspect = silW / silH;
+  const physicalAspect = Math.max(1, diameterMm) / Math.max(1, heightMm);
+  const mismatchRatio = Math.abs(silhouetteAspect - physicalAspect) / Math.max(0.01, physicalAspect);
+
+  return {
+    isOff: mismatchRatio > threshold,
+    silhouetteAspect: Number(silhouetteAspect.toFixed(4)),
+    physicalAspect: Number(physicalAspect.toFixed(4)),
+    mismatchRatio: Number(mismatchRatio.toFixed(4)),
+  };
+}
+
+/**
+ * Adjusts column silhouette corners around their center so width:height equals Diameter:Height,
+ * preserving silhouette height (or preserving area if preserveArea is true).
+ */
+export function matchColumnCornersToRatio(
+  corners: CornerPoints,
+  diameterMm: number,
+  heightMm: number,
+  preserveArea: boolean = false
+): CornerPoints {
+  const cx = (corners.topLeft.x + corners.topRight.x + corners.bottomLeft.x + corners.bottomRight.x) / 4;
+  const cy = (corners.topLeft.y + corners.topRight.y + corners.bottomLeft.y + corners.bottomRight.y) / 4;
+
+  const wTop = Math.hypot(corners.topRight.x - corners.topLeft.x, corners.topRight.y - corners.topLeft.y);
+  const wBot = Math.hypot(corners.bottomRight.x - corners.bottomLeft.x, corners.bottomRight.y - corners.bottomLeft.y);
+  const hLeft = Math.hypot(corners.bottomLeft.x - corners.topLeft.x, corners.bottomLeft.y - corners.topLeft.y);
+  const hRight = Math.hypot(corners.bottomRight.x - corners.topRight.x, corners.bottomRight.y - corners.topRight.y);
+
+  const curW = Math.max(8, (wTop + wBot) / 2);
+  const curH = Math.max(8, (hLeft + hRight) / 2);
+  const targetRatio = Math.max(1, diameterMm) / Math.max(1, heightMm);
+
+  let nextW: number;
+  let nextH: number;
+  if (preserveArea) {
+    const area = curW * curH;
+    nextH = Math.max(16, Math.sqrt(area / targetRatio));
+    nextW = Math.max(16, nextH * targetRatio);
+  } else {
+    nextH = curH;
+    nextW = Math.max(16, curH * targetRatio);
+  }
+
+  return {
+    topLeft: { x: cx - nextW / 2, y: cy - nextH / 2 },
+    topRight: { x: cx + nextW / 2, y: cy - nextH / 2 },
+    bottomLeft: { x: cx - nextW / 2, y: cy + nextH / 2 },
+    bottomRight: { x: cx + nextW / 2, y: cy + nextH / 2 },
+  };
+}

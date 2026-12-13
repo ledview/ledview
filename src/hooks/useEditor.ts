@@ -59,6 +59,7 @@ import {
   guardGeometryInPhoto,
 } from "@/lib/geometry/guards";
 import { loadCatalog, getProductById } from "@/lib/hardware/catalog";
+import { matchColumnCornersToRatio } from "@/lib/geometry/columnMath";
 
 /**
  * Creates and loads an HTMLImageElement / ImageBitmap or HTMLVideoElement from a user File.
@@ -303,10 +304,20 @@ export function useEditor() {
       const defCols = Math.max(1, Math.round(4000 / defaultProduct.cabinetMm.w));
       const defRows = Math.max(1, Math.round(2250 / defaultProduct.cabinetMm.h));
       const productAspect =
-        (defCols * defaultProduct.cabinetMm.w) / Math.max(1, defRows * defaultProduct.cabinetMm.h);
+        shapeType === "cylindrical"
+          ? ((defCols * defaultProduct.cabinetMm.w) / Math.PI) /
+            Math.max(1, defRows * defaultProduct.cabinetMm.h)
+          : (defCols * defaultProduct.cabinetMm.w) /
+            Math.max(1, defRows * defaultProduct.cabinetMm.h);
 
-      const screenWidth = Math.round(bgWidth * 0.35);
-      const screenHeight = Math.max(40, Math.round(screenWidth / productAspect));
+      const screenWidth =
+        shapeType === "cylindrical"
+          ? Math.max(40, Math.round(Math.round(bgHeight * 0.45) * productAspect))
+          : Math.round(bgWidth * 0.35);
+      const screenHeight =
+        shapeType === "cylindrical"
+          ? Math.round(bgHeight * 0.45)
+          : Math.max(40, Math.round(screenWidth / productAspect));
 
       const count = screens.length;
       const staggerX = (count % 5) * 32 - (count > 0 ? 0 : 0);
@@ -461,6 +472,14 @@ export function useEditor() {
       prev.map((s) => {
         if (s.id !== id) return s;
         let nextGeom = convertScreenGeometry(s.geometry, newShape);
+        if (nextGeom.type === "cylindrical") {
+          const diamMm = (s.physicalSpec?.widthMm ?? 4000) / Math.PI;
+          const heightMm = s.physicalSpec?.heightMm ?? 2250;
+          nextGeom = {
+            ...nextGeom,
+            corners: matchColumnCornersToRatio(nextGeom.corners, diamMm, heightMm, true),
+          };
+        }
         const bg = backgroundRef.current;
         if (bg) {
           const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
@@ -772,7 +791,20 @@ export function useEditor() {
             const factorY = currentSpec.heightMm > 0 ? targetHeight / currentSpec.heightMm : 1;
 
             if (Math.abs(factorX - 1) > 0.001 || Math.abs(factorY - 1) > 0.001) {
-              newGeom = scaleGeometryAxes(s.geometry, factorX, factorY);
+              if (s.geometry.type === "cylindrical") {
+                const diamMm = targetWidth / Math.PI;
+                const scaledH = scaleGeometryAxes(s.geometry, 1, factorY);
+                if (scaledH.type === "cylindrical") {
+                  newGeom = {
+                    ...scaledH,
+                    corners: matchColumnCornersToRatio(scaledH.corners, diamMm, targetHeight, false),
+                  };
+                } else {
+                  newGeom = scaledH;
+                }
+              } else {
+                newGeom = scaleGeometryAxes(s.geometry, factorX, factorY);
+              }
               const bg = backgroundRef.current;
               if (bg) {
                 newGeom = fitGeometryHandlesInsidePhoto(newGeom, bg.width, bg.height, 0.04);
