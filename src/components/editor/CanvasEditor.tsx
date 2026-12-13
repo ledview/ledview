@@ -928,6 +928,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             onWheel={handleWheel}
             onMouseDown={handleStageDeselect}
             onTouchStart={handleStageDeselect}
+            onDragStart={() => {
+              rendererRef.current?.setInteractionActive(true);
+            }}
             onDragMove={(e) => {
               if (useWebGL2 && e.target === e.target.getStage()) {
                 rendererRef.current?.setViewportTransform(
@@ -964,6 +967,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               if (!isReferenceScaleMode && !isOcclusionMode && !isLensCalibMode) handleStageDeselect(e);
             }}
             onDragEnd={(e) => {
+              rendererRef.current?.setInteractionActive(false);
               if (e.target === e.target.getStage()) {
                 setPanOffset({ x: e.target.x(), y: e.target.y() });
               }
@@ -1001,10 +1005,14 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   viewTransform={viewTransform}
                   isStagePanning={isSpacePressed}
                   webglActive={useWebGL2}
-                  onLiveGeometryChange={(liveGeom) =>
-                    rendererRef.current?.setLiveGeometry(screen.id, liveGeom)
-                  }
-                  onLiveGeometryEnd={() => rendererRef.current?.clearLiveGeometry(screen.id)}
+                  onLiveGeometryChange={(liveGeom) => {
+                    rendererRef.current?.setInteractionActive(true);
+                    rendererRef.current?.setLiveGeometry(screen.id, liveGeom);
+                  }}
+                  onLiveGeometryEnd={() => {
+                    rendererRef.current?.setInteractionActive(false);
+                    rendererRef.current?.clearLiveGeometry(screen.id);
+                  }}
                 />
               ))}
             </Layer>

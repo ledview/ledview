@@ -15,6 +15,7 @@ import type {
 import { computeReliabilitySummary } from "@/lib/geometry/guards";
 import { FirstRunTour } from "@/components/editor/FirstRunTour";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { markContentStage } from "@/lib/perf/contentMarks";
 import {
   formatArea,
   formatCurrencyAmount,
@@ -127,6 +128,7 @@ interface ControlsPanelProps {
   onRemoveCustomPoint?: (id: string) => void;
   onApplyCustomPreset?: (id: string, preset: "triangle" | "quad" | "chevron" | "hexagon") => void;
   isUploading: boolean;
+  uploadProgress?: { fileName: string; stage: string; pct: number } | null;
   isPlanMode?: boolean;
   onStartPlanMode?: () => void;
   onStartReferenceScale?: (refLengthMm: number, refLabel: string) => void;
@@ -151,7 +153,7 @@ const CORNER_HUMAN_NAMES: Record<string, string> = {
   SB: "Corner fold bottom",
 };
 
-export const ControlsPanel: React.FC<ControlsPanelProps> = ({
+export const ControlsPanel: React.FC<ControlsPanelProps> = React.memo(function ControlsPanel({
   photo,
   onPhotoUpload,
   onRemovePhoto,
@@ -168,6 +170,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   onRemoveCustomPoint,
   onApplyCustomPreset,
   isUploading,
+  uploadProgress = null,
   isPlanMode = false,
   onStartPlanMode,
   onStartReferenceScale,
@@ -181,7 +184,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   onToggleLensCalibMode,
   lensStatusNote = null,
   requestedActionNonce = null,
-}) => {
+}) {
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const contentFileInputRef = useRef<HTMLInputElement | null>(null);
   const catalogImportRef = useRef<HTMLInputElement | null>(null);
@@ -362,7 +365,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
   const handleContentFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file && selectedScreen) {
+      markContentStage("file_chosen", file.name);
       await onLedContentUpload(selectedScreen.id, file);
+      markContentStage("inspector_render");
     }
     e.target.value = "";
   };
@@ -757,8 +762,9 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       />
       <input
         ref={contentFileInputRef}
+        data-testid="content-file-input"
         type="file"
-        accept="image/png, image/jpeg, image/jpg, image/webp, video/mp4, video/webm, video/quicktime"
+        accept="image/png, image/jpeg, image/jpg, image/webp, image/gif, video/mp4, video/webm, video/quicktime"
         className="hidden"
         onChange={handleContentFileChange}
       />
@@ -2211,10 +2217,17 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
                 onClick={() => contentFileInputRef.current?.click()}
                 className="w-full min-h-[42px] px-3 rounded-[6px] border border-dashed border-[var(--edge)] hover:border-[var(--accent)] bg-[var(--panel)] text-[var(--text)] text-[13px] truncate cursor-pointer"
               >
-                {selectedScreen.content
+                {uploadProgress
+                  ? `${uploadProgress.stage} (${uploadProgress.fileName})`
+                  : selectedScreen.content
                   ? `Replace: ${selectedScreen.content.name}`
                   : "Upload artwork or video"}
               </button>
+              {uploadProgress && (
+                <div className="w-full h-1.5 rounded bg-[var(--edge)] overflow-hidden" role="progressbar" aria-valuenow={uploadProgress.pct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full bg-[var(--accent)] transition-all duration-150" style={{ width: `${uploadProgress.pct}%` }} />
+                </div>
+              )}
             </section>
 
             {/* Brightness & Ambient Glare Sliders */}
@@ -2839,4 +2852,4 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       )}
     </aside>
   );
-};
+});

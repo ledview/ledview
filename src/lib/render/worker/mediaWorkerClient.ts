@@ -1,6 +1,15 @@
 import type { MediaAsset } from "@/types/editor";
+import { markContentStage } from "@/lib/perf/contentMarks";
+import { getMediaBlob } from "@/lib/storage/mediaStore";
 
 export const MAX_INTERACTIVE_TEXTURE_DIM = 2560;
+export const MAX_CONTENT_TEXTURE_DIM = 4096;
+
+export function computeContentTargetDim(wallNativeW?: number, wallNativeH?: number): number {
+  const maxNative = Math.max(wallNativeW ?? 0, wallNativeH ?? 0);
+  if (maxNative <= 0) return MAX_INTERACTIVE_TEXTURE_DIM;
+  return Math.min(MAX_CONTENT_TEXTURE_DIM, Math.max(512, Math.round(maxNative * 1.25)));
+}
 
 export interface DecodedBitmapResult {
   width: number;
@@ -49,6 +58,8 @@ function getDecodeWorker(): Worker | null {
         }
         pendingJobs.delete(msg.id);
         if (msg.ok && msg.bitmap && msg.width && msg.height) {
+          markContentStage("decode", `${msg.width}x${msg.height}`);
+          markContentStage("resize", `${msg.previewWidth ?? msg.bitmap.width}x${msg.previewHeight ?? msg.bitmap.height}`);
           job.resolve({
             width: msg.width,
             height: msg.height,
@@ -109,7 +120,7 @@ export async function decodeImageBitmapInWorker(
       const preview = await createImageBitmap(full, {
         resizeWidth: previewWidth,
         resizeHeight: previewHeight,
-        resizeQuality: "high",
+        resizeQuality: longSide > 3000 ? "low" : "medium",
       });
       full.close();
       return {
@@ -165,6 +176,9 @@ export async function acquireFullResolutionImageSource(
 
   if (typeof createImageBitmap !== "undefined") {
     let blob: Blob | null = asset.file && asset.file.size > 0 ? asset.file : null;
+    if (!blob && asset.id) {
+      blob = await getMediaBlob(asset.id);
+    }
     if (!blob && asset.url) {
       try {
         const res = await fetch(asset.url);

@@ -5,6 +5,7 @@ import type {
   SerializedLedScreenConfig,
   LedViewProject,
 } from "@/types/editor";
+import { getMediaBlob } from "@/lib/storage/mediaStore";
 
 const AUTOSAVE_KEY = "ledview_autosave_project";
 export const CURRENT_PROJECT_SCHEMA_VERSION = 2;
@@ -81,20 +82,37 @@ export function migrateProjectDocument(raw: unknown): LedViewProject {
  */
 export async function serializeMediaAsset(
   asset: MediaAsset | null,
-  options?: { compactForStorage?: boolean }
+  options?: { compactForStorage?: boolean; metadataOnly?: boolean }
 ): Promise<SerializedMediaAsset | null> {
   if (!asset) return null;
+
+  if (options?.metadataOnly) {
+    return {
+      id: asset.id,
+      type: asset.type,
+      name: asset.name,
+      width: asset.width,
+      height: asset.height,
+      aspectRatio: asset.aspectRatio,
+    };
+  }
 
   let dataUrl: string | undefined = undefined;
   const compact = options?.compactForStorage ?? false;
 
   try {
-    if (!compact && asset.file && asset.file.size > 0) {
+    const rawBlob =
+      asset.file && asset.file.size > 0
+        ? asset.file
+        : asset.id
+        ? await getMediaBlob(asset.id)
+        : null;
+    if (!compact && rawBlob && rawBlob.size > 0) {
       dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);
         reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(asset.file);
+        reader.readAsDataURL(rawBlob);
       });
     } else if (
       typeof document !== "undefined" &&
@@ -149,7 +167,13 @@ export async function deserializeMediaAsset(
 ): Promise<MediaAsset | null> {
   if (!serialized) return null;
 
-  const srcUrl = serialized.dataUrl || "";
+  let srcUrl = serialized.dataUrl || "";
+  if (!srcUrl && serialized.id) {
+    const idbBlob = await getMediaBlob(serialized.id);
+    if (idbBlob && typeof URL !== "undefined") {
+      srcUrl = URL.createObjectURL(idbBlob);
+    }
+  }
   if (!srcUrl) return null;
 
   if (serialized.type === "video") {
@@ -293,7 +317,7 @@ export async function buildProjectDocument(
   background: MediaAsset | null,
   screens: LedScreenConfig[],
   projectName: string = "LedView-Project",
-  options?: { compactForStorage?: boolean }
+  options?: { compactForStorage?: boolean; metadataOnly?: boolean }
 ): Promise<LedViewProject> {
   const serializedBg = await serializeMediaAsset(background, options);
 

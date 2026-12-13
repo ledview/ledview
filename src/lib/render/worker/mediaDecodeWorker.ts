@@ -21,7 +21,7 @@ self.addEventListener("message", async (ev: MessageEvent<DecodeRequest>) => {
       const previewBitmap = await createImageBitmap(fullBitmap, {
         resizeWidth: previewWidth,
         resizeHeight: previewHeight,
-        resizeQuality: "high",
+        resizeQuality: longSide > 3000 ? "low" : "medium",
       });
       fullBitmap.close();
       self.postMessage(

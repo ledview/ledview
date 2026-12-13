@@ -48,6 +48,7 @@ export default function EditorPage() {
     screens,
     selectedId,
     isUploading,
+    uploadProgress,
     isExporting,
     exportProgress,
     isAnimated,
@@ -112,6 +113,17 @@ export default function EditorPage() {
   }, [screens.length]);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showDemoModal, setShowDemoModal] = useState(false);
+  const [showPerfHud, setShowPerfHud] = useState(false);
+  const [perfHudSnapshot, setPerfHudSnapshot] = useState<{
+    qualityLevel: number;
+    fps: number;
+    frameMs: number;
+    renderScale: number;
+    bloomEnabled: boolean;
+    videoFpsCap: number;
+    gpuMemoryMb: number;
+    gpuMemoryWarn: boolean;
+  } | null>(null);
   const [isOcclusionMode, setIsOcclusionMode] = useState(false);
   const [isLensCalibMode, setIsLensCalibMode] = useState(false);
   const [lensStatusNote, setLensStatusNote] = useState<string | null>(null);
@@ -155,11 +167,22 @@ export default function EditorPage() {
         redo();
       } else if (e.key === "?" && !e.ctrlKey && !e.metaKey) {
         setShowHelpModal((v) => !v);
+      } else if (e.shiftKey && e.key.toUpperCase() === "P" && !e.ctrlKey && !e.metaKey) {
+        setShowPerfHud((v) => !v);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undo, redo]);
+
+  useEffect(() => {
+    if (!showPerfHud) return;
+    const id = window.setInterval(() => {
+      const p = (window as unknown as { __ledviewPerf?: typeof perfHudSnapshot }).__ledviewPerf;
+      if (p) setPerfHudSnapshot({ ...p });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [showPerfHud]);
 
   // Auto-instantiate model preset or sample photo once if specified in URL query
   useEffect(() => {
@@ -536,6 +559,7 @@ export default function EditorPage() {
           onRemoveCustomPoint={removeCustomPoint}
           onApplyCustomPreset={applyCustomPreset}
           isUploading={isUploading}
+          uploadProgress={uploadProgress}
           isPlanMode={isPlanMode}
           onStartPlanMode={() => startPlanMode("flat")}
           isReferenceScaleMode={refScaleConfig.active}
@@ -552,6 +576,26 @@ export default function EditorPage() {
           requestedActionNonce={requestedActionNonce}
         />
       </main>
+
+      {/* Dev Perf HUD (Shift+P) */}
+      {showPerfHud && (
+        <div
+          data-testid="perf-hud"
+          className="fixed bottom-4 left-4 z-50 bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] px-3 py-2 text-[12px] spec-num text-[var(--text)] space-y-0.5 pointer-events-none"
+        >
+          <div className="font-semibold text-[var(--accent)]">PERF HUD (Shift+P)</div>
+          <div>
+            {perfHudSnapshot
+              ? `L${perfHudSnapshot.qualityLevel} · ${perfHudSnapshot.fps} fps (${perfHudSnapshot.frameMs} ms) · scale ${perfHudSnapshot.renderScale} · bloom ${perfHudSnapshot.bloomEnabled ? "on" : "off"} · cap ${perfHudSnapshot.videoFpsCap}fps`
+              : "Waiting for WebGL frames..."}
+          </div>
+          {perfHudSnapshot && (
+            <div className={perfHudSnapshot.gpuMemoryWarn ? "text-[var(--bad)]" : "text-[var(--text-2)]"}>
+              {`GPU est: ${perfHudSnapshot.gpuMemoryMb} MB${perfHudSnapshot.gpuMemoryWarn ? " (HIGH)" : ""}`}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Keyboard Shortcuts (?) Modal */}
       {showHelpModal && (

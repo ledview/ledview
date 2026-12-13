@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, startTransition } from "react";
 import type {
   MediaAsset,
   LedScreenConfig,
@@ -46,8 +46,11 @@ import { logTimingEvent } from "@/lib/analytics/timingEvents";
 import { readFocalLength35mm } from "@/lib/camera/intrinsics";
 import {
   decodeImageBitmapInWorker,
+  computeContentTargetDim,
   MAX_INTERACTIVE_TEXTURE_DIM,
 } from "@/lib/render/worker/mediaWorkerClient";
+import { markContentStage } from "@/lib/perf/contentMarks";
+import { putMediaBlob, deleteMediaBlob } from "@/lib/storage/mediaStore";
 import {
   isConvexQuad,
   clampHandleToPhotoMargin,
@@ -61,11 +64,20 @@ import { loadCatalog, getProductById } from "@/lib/hardware/catalog";
  * Creates and loads an HTMLImageElement / ImageBitmap or HTMLVideoElement from a user File.
  * Uses dedicated Web Worker + `createImageBitmap` (<= 2560px on long side) for interactive speed.
  */
-async function loadMediaAsset(file: File): Promise<MediaAsset> {
+async function loadMediaAsset(
+  file: File,
+  options?: { maxDim?: number; skipExif?: boolean }
+): Promise<MediaAsset> {
   const isVideo =
     file.type.startsWith("video/") ||
     /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+  const isGif = file.type === "image/gif" || /\.gif$/i.test(file.name);
+  const id = `media-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const objectUrl = URL.createObjectURL(file);
+  const stubFile = new File([], file.name, { type: file.type || "application/octet-stream" });
+
+  // Persist raw original blob in IndexedDB for native exports & autosave recovery
+  void putMediaBlob(id, file, file.name);
 
   if (isVideo) {
     return new Promise((resolve, reject) => {
@@ -87,9 +99,9 @@ async function loadMediaAsset(file: File): Promise<MediaAsset> {
           .catch((err) => console.warn("Video autoplay prevented:", err));
 
         resolve({
-          id: `media-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          id,
           type: "video",
-          file,
+          file: stubFile,
           url: objectUrl,
           name: file.name,
           width,
@@ -102,42 +114,51 @@ async function loadMediaAsset(file: File): Promise<MediaAsset> {
 
       video.onerror = () => {
         URL.revokeObjectURL(objectUrl);
+        void deleteMediaBlob(id);
         reject(new Error("Failed to load video file."));
       };
     });
   }
 
-  const [decoded, exif] = await Promise.all([
-    decodeImageBitmapInWorker(file, MAX_INTERACTIVE_TEXTURE_DIM),
-    readFocalLength35mm(file),
-  ]);
+  const maxDim = options?.maxDim ?? MAX_INTERACTIVE_TEXTURE_DIM;
+  const exifPromise = options?.skipExif
+    ? Promise.resolve({ focal35mm: 26, lensSource: "assumed" as const })
+    : readFocalLength35mm(file);
 
-  if (decoded) {
-    return {
-      id: `media-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      type: "image",
-      file,
-      url: objectUrl,
-      name: file.name,
-      width: decoded.width,
-      height: decoded.height,
-      aspectRatio: decoded.width / Math.max(1, decoded.height),
-      element: decoded.bitmap as unknown as HTMLImageElement,
-      previewBitmap: decoded.bitmap,
-      focal35mm: exif.focal35mm,
-      lensSource: exif.lensSource,
-    };
+  if (!isGif) {
+    const [decoded, exif] = await Promise.all([
+      decodeImageBitmapInWorker(file, maxDim),
+      exifPromise,
+    ]);
+
+    if (decoded) {
+      return {
+        id,
+        type: "image",
+        file: stubFile,
+        url: objectUrl,
+        name: file.name,
+        width: decoded.width,
+        height: decoded.height,
+        aspectRatio: decoded.width / Math.max(1, decoded.height),
+        element: decoded.bitmap as unknown as HTMLImageElement,
+        previewBitmap: decoded.bitmap,
+        focal35mm: exif.focal35mm,
+        lensSource: exif.lensSource,
+      };
+    }
   }
 
+  const exif = await exifPromise;
   return new Promise((resolve, reject) => {
     const img = new window.Image();
     img.onload = () => {
       const width = img.naturalWidth || img.width;
       const height = img.naturalHeight || img.height;
       resolve({
-        id: `media-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        id,
         type: "image",
-        file,
+        file: stubFile,
         url: objectUrl,
         name: file.name,
         width,
@@ -151,6 +172,7 @@ async function loadMediaAsset(file: File): Promise<MediaAsset> {
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
+      void deleteMediaBlob(id);
       reject(new Error("Failed to load image file."));
     };
 
@@ -184,6 +206,7 @@ export function useEditor() {
   const [screens, setScreensRaw] = useState<LedScreenConfig[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<{ fileName: string; stage: string; pct: number } | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
@@ -204,6 +227,7 @@ export function useEditor() {
         if (next !== prev) {
           historyPastRef.current = [...historyPastRef.current.slice(-49), prev];
           historyFutureRef.current = [];
+          markContentStage("undo_snapshot");
           setHistoryCounts({
             past: historyPastRef.current.length,
             future: 0,
@@ -887,22 +911,38 @@ export function useEditor() {
   // LED Screen Content Upload (Image or Video)
   const handleLedContentUpload = useCallback(
     async (screenId: string, file: File): Promise<boolean> => {
-      const isImage = file.type.startsWith("image/");
+      const isImage =
+        (file.type.startsWith("image/") && !file.type.includes("svg")) ||
+        /\.(jpe?g|png|webp|gif)$/i.test(file.name);
       const isVideo =
         file.type.startsWith("video/") ||
         /\.(mp4|webm|mov|m4v)$/i.test(file.name);
 
       if (!isImage && !isVideo) {
-        setError("Content must be an image (JPG, PNG, WebP) or video (MP4, WebM, MOV).");
+        setError("Content must be an image (JPG, PNG, WebP, GIF) or video (MP4, WebM, MOV).");
         return false;
       }
+      markContentStage("validation", file.name);
 
       setIsUploading(true);
+      setUploadProgress({ fileName: file.name, stage: "Decoding media...", pct: 25 });
       setError(null);
 
       try {
-        const media = await loadMediaAsset(file);
+        const targetScreen = screens.find((s) => s.id === screenId);
+        let targetMaxDim = MAX_INTERACTIVE_TEXTURE_DIM;
+        if (targetScreen && isImage) {
+          const catalog = loadCatalog();
+          const prod = getProductById(catalog, targetScreen.productId);
+          const cols = Math.max(1, Math.round((targetScreen.physicalSpec?.widthMm ?? 4000) / prod.cabinetMm.w));
+          const rows = Math.max(1, Math.round((targetScreen.physicalSpec?.heightMm ?? 2250) / prod.cabinetMm.h));
+          targetMaxDim = computeContentTargetDim(cols * prod.cabinetPx.w, rows * prod.cabinetPx.h);
+        }
 
+        markContentStage("read_memory", String(file.size));
+        const media = await loadMediaAsset(file, { maxDim: targetMaxDim, skipExif: true });
+
+        markContentStage("state_update", media.id);
         setScreens((prev) =>
           prev.map((screen) => {
             if (screen.id !== screenId) return screen;
@@ -915,22 +955,30 @@ export function useEditor() {
           })
         );
 
-        setIsUploading(false);
+        startTransition(() => {
+          setIsUploading(false);
+          setUploadProgress(null);
+        });
         return true;
       } catch {
-        setIsUploading(false);
+        startTransition(() => {
+          setIsUploading(false);
+          setUploadProgress(null);
+        });
         setError("Failed to load content file. Please try another file.");
         return false;
       }
     },
-    [setScreens]
+    [screens, setScreens]
   );
 
   const removeLedContent = useCallback((screenId: string) => {
     setScreens((prev) =>
       prev.map((screen) => {
         if (screen.id !== screenId) return screen;
+        const oldId = screen.content?.id;
         cleanUpMediaAsset(screen.content);
+        if (oldId) void deleteMediaBlob(oldId);
         return {
           ...screen,
           content: null,
@@ -1012,24 +1060,42 @@ export function useEditor() {
     }
   }, []);
 
-  // Debounced autosave to localStorage
+  // Debounced autosave (1.5s) off critical frames via requestIdleCallback with metadataOnly
   useEffect(() => {
     if (!background && screens.length === 0) return;
-    const timer = setTimeout(async () => {
+    let idleHandle: number | null = null;
+    const runAutosave = async () => {
       try {
-        let doc = await buildProjectDocument(background, screens, "Autosaved Scene");
-        if (!saveProjectToLocalStorage(doc)) {
-          doc = await buildProjectDocument(background, screens, "Autosaved Scene", {
-            compactForStorage: true,
-          });
-          saveProjectToLocalStorage(doc);
-        }
-        setHasAutosavedProject(true);
+        const doc = await buildProjectDocument(background, screens, "Autosaved Scene", {
+          metadataOnly: true,
+        });
+        saveProjectToLocalStorage(doc);
+        markContentStage("autosave");
+        startTransition(() => {
+          setHasAutosavedProject(true);
+        });
       } catch {
         // Safe ignore
       }
-    }, 800);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(() => {
+      if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+        idleHandle = (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(
+          () => {
+            void runAutosave();
+          },
+          { timeout: 1000 }
+        );
+      } else {
+        void runAutosave();
+      }
+    }, 1500);
+    return () => {
+      clearTimeout(timer);
+      if (idleHandle !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        (window as unknown as { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(idleHandle);
+      }
+    };
   }, [background, screens]);
 
   // Save current project to file and localStorage
@@ -1181,6 +1247,7 @@ export function useEditor() {
     selectedId,
     selectedScreen,
     isUploading,
+    uploadProgress,
     isExporting,
     exportProgress,
     isAnimated,

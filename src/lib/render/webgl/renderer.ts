@@ -1,6 +1,7 @@
 import type { LedScreenConfig, MediaAsset, OcclusionMask, Point } from "../../../types/editor";
 import type { ScreenGeometry } from "../../../types/geometry";
 import { loadCatalog, getProductById, type Product } from "../../hardware/catalog";
+import { markContentStage } from "../../perf/contentMarks";
 import { computeLightingSimulation } from "../../hardware/lighting";
 import { clampFeatherPx } from "../../geometry/occlusion";
 import { buildWebGLScreenGeometry } from "./mesh3d";
@@ -33,8 +34,14 @@ interface ScreenGpuRecord {
   data: WebGLScreenGeometryData;
   wings: WingGpuBuffers[];
   contentTex: WebGLTexture | null;
+  contentTexW: number;
+  contentTexH: number;
+  contentTexLevels: number;
+  contentBytes: number;
   contentSource: TexImageSource | null;
   contentIsVideo: boolean;
+  lastVideoUploadMs: number;
+  videoDownscaleCanvas?: OffscreenCanvas | HTMLCanvasElement;
   occTex: WebGLTexture | null;
   occSignature: string;
   borderBuf: WebGLBuffer | null;
@@ -172,9 +179,22 @@ export class WebGL2SceneRenderer {
   private readonly quadBuf: WebGLBuffer;
 
   private photoTex: WebGLTexture | null = null;
+  private photoTexW = 0;
+  private photoTexH = 0;
+  private photoTexLevels = 0;
+  private photoTexBytes = 0;
   private photoSource: TexImageSource | null = null;
   private photoIsVideo = false;
   private photoVideoDirty = true;
+  private pendingFirstFrameMark = false;
+
+  private readonly uniformCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private interactionActive = false;
+  private qualityLevel: 0 | 1 | 2 | 3 | 4 = 0;
+  private rollingFrameMs = 8;
+  private headroomSinceMs = 0;
+  private readonly drawTimestamps: number[] = [];
+  private static readonly GPU_MEM_WARN_BYTES = 256 * 1024 * 1024;
 
   private readonly dummyBlackTex: WebGLTexture;
   private readonly dummyWhiteTex: WebGLTexture;
@@ -346,6 +366,27 @@ export class WebGL2SceneRenderer {
     this.markDirty();
   }
 
+  private uLoc(prog: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let map = this.uniformCache.get(prog);
+    if (!map) {
+      map = new Map();
+      this.uniformCache.set(prog, map);
+    }
+    if (map.has(name)) return map.get(name) ?? null;
+    const loc = this.gl.getUniformLocation(prog, name);
+    map.set(name, loc);
+    return loc;
+  }
+
+  public setInteractionActive(active: boolean): void {
+    if (this.interactionActive === active) return;
+    this.interactionActive = active;
+    if (!active) {
+      this.markAllVideosDirty();
+      this.markDirty();
+    }
+  }
+
   public setLiveGeometry(screenId: string, geometry: ScreenGeometry): void {
     this.liveGeometryOverrides.set(screenId, geometry);
     this.markDirty();
@@ -449,6 +490,19 @@ export class WebGL2SceneRenderer {
     }
   }
 
+  private getSourceDims(src: TexImageSource): { w: number; h: number } {
+    if (typeof HTMLVideoElement !== "undefined" && src instanceof HTMLVideoElement) {
+      return { w: Math.max(1, src.videoWidth), h: Math.max(1, src.videoHeight) };
+    }
+    if (typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement) {
+      return { w: Math.max(1, src.naturalWidth || src.width), h: Math.max(1, src.naturalHeight || src.height) };
+    }
+    return {
+      w: Math.max(1, (src as { width?: number }).width ?? 1),
+      h: Math.max(1, (src as { height?: number }).height ?? 1),
+    };
+  }
+
   private getMediaTextureSource(asset: MediaAsset): TexImageSource | null {
     if (asset.previewBitmap) return asset.previewBitmap;
     return asset.element;
@@ -458,32 +512,38 @@ export class WebGL2SceneRenderer {
     const gl = this.gl;
     const src = this.getMediaTextureSource(bg);
     const isVideo = bg.type === "video";
-    if (!this.photoTex) {
-      this.photoTex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, this.photoTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      if (this.anisoExt) {
-        gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
-      }
-    }
-
     const needsUpload =
       src !== null &&
+      !this.interactionActive &&
       (this.photoSource !== src || this.photoIsVideo !== isVideo || (isVideo && this.photoVideoDirty));
 
     if (needsUpload && src) {
       if (!isVideo || !(src instanceof HTMLVideoElement) || src.readyState >= 2) {
-        gl.bindTexture(gl.TEXTURE_2D, this.photoTex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-        if (isVideo) {
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        const { w, h } = this.getSourceDims(src);
+        const levels = isVideo ? 1 : Math.min(8, Math.floor(Math.log2(Math.max(w, h))) + 1);
+        if (!this.photoTex || this.photoTexW !== w || this.photoTexH !== h || this.photoTexLevels !== levels) {
+          if (this.photoTex) gl.deleteTexture(this.photoTex);
+          this.photoTex = gl.createTexture()!;
+          gl.bindTexture(gl.TEXTURE_2D, this.photoTex);
+          gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isVideo ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          if (this.anisoExt) {
+            gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
+          }
+          this.photoTexW = w;
+          this.photoTexH = h;
+          this.photoTexLevels = levels;
+          this.photoTexBytes = Math.round(w * h * 4 * (levels > 1 ? 1.33 : 1));
         } else {
+          gl.bindTexture(gl.TEXTURE_2D, this.photoTex);
+        }
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        if (!isVideo) {
           gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         }
         this.photoSource = src;
         this.photoIsVideo = isVideo;
@@ -491,55 +551,142 @@ export class WebGL2SceneRenderer {
       }
     }
 
-    return this.photoTex;
+    return this.photoTex ?? this.dummyBlackTex;
+  }
+
+  private downscaleVideoIfNeeded(
+    rec: ScreenGpuRecord,
+    video: HTMLVideoElement,
+    srcW: number,
+    srcH: number,
+    maxWallDim: number
+  ): { uploadSrc: TexImageSource; w: number; h: number } {
+    const longSide = Math.max(srcW, srcH);
+    if (longSide <= maxWallDim) {
+      return { uploadSrc: video, w: srcW, h: srcH };
+    }
+    const scale = maxWallDim / longSide;
+    const w = Math.max(2, Math.round(srcW * scale));
+    const h = Math.max(2, Math.round(srcH * scale));
+    if (!rec.videoDownscaleCanvas) {
+      rec.videoDownscaleCanvas =
+        typeof OffscreenCanvas !== "undefined"
+          ? new OffscreenCanvas(w, h)
+          : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    }
+    if (rec.videoDownscaleCanvas.width !== w || rec.videoDownscaleCanvas.height !== h) {
+      rec.videoDownscaleCanvas.width = w;
+      rec.videoDownscaleCanvas.height = h;
+    }
+    const ctx = rec.videoDownscaleCanvas.getContext("2d") as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (ctx) {
+      ctx.drawImage(video, 0, 0, w, h);
+      return { uploadSrc: rec.videoDownscaleCanvas, w, h };
+    }
+    return { uploadSrc: video, w: srcW, h: srcH };
   }
 
   private syncScreenContentTexture(
     rec: ScreenGpuRecord,
     content: MediaAsset | null,
     screenId: string,
-    wrapRepeat: boolean = false
+    wrapRepeat: boolean = false,
+    wallNativeMaxDim: number = 2560
   ): WebGLTexture {
     const gl = this.gl;
-    if (!content) return this.dummyBlackTex;
+    if (!content) {
+      if (rec.contentTex) {
+        gl.deleteTexture(rec.contentTex);
+        rec.contentTex = null;
+        rec.contentTexW = 0;
+        rec.contentTexH = 0;
+        rec.contentTexLevels = 0;
+        rec.contentBytes = 0;
+        rec.contentSource = null;
+      }
+      return this.dummyBlackTex;
+    }
     const src = this.getMediaTextureSource(content);
     if (!src) return this.dummyBlackTex;
 
     const isVideo = content.type === "video";
-    if (!rec.contentTex) {
-      rec.contentTex = gl.createTexture()!;
+    if (isVideo && this.interactionActive && rec.contentTex) {
+      // Pause video texture uploads while user drags or pans; keep last frame on screen
       gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      if (this.anisoExt) {
-        gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
-      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      return rec.contentTex;
     }
-    gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
 
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const dirtyVideo = isVideo && (this.videoDirtyScreens.has(screenId) || rec.contentSource !== src);
-    const needsUpload = rec.contentSource !== src || rec.contentIsVideo !== isVideo || dirtyVideo;
+    const fpsThrottled = isVideo && this.qualityLevel >= 4 && now - rec.lastVideoUploadMs < 33 && rec.contentTex !== null;
+    const needsUpload = (rec.contentSource !== src || rec.contentIsVideo !== isVideo || dirtyVideo) && !fpsThrottled;
 
     if (needsUpload) {
       if (!isVideo || !(src instanceof HTMLVideoElement) || src.readyState >= 2) {
-        gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-        if (isVideo) {
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        } else {
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        const dims = this.getSourceDims(src);
+        let uploadSrc: TexImageSource = src;
+        let w = dims.w;
+        let h = dims.h;
+        if (isVideo && src instanceof HTMLVideoElement) {
+          const cap = Math.min(3840, Math.max(512, Math.round(wallNativeMaxDim * 1.25)));
+          const scaled = this.downscaleVideoIfNeeded(rec, src, w, h, cap);
+          uploadSrc = scaled.uploadSrc;
+          w = scaled.w;
+          h = scaled.h;
         }
+        const levels = isVideo ? 1 : Math.min(8, Math.floor(Math.log2(Math.max(w, h))) + 1);
+        const needAlloc =
+          !rec.contentTex ||
+          rec.contentTexW !== w ||
+          rec.contentTexH !== h ||
+          rec.contentTexLevels !== levels;
+
+        if (needAlloc) {
+          if (rec.contentTex) gl.deleteTexture(rec.contentTex);
+          rec.contentTex = gl.createTexture()!;
+          gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+          gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isVideo ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          if (this.anisoExt) {
+            gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
+          }
+          rec.contentTexW = w;
+          rec.contentTexH = h;
+          rec.contentTexLevels = levels;
+          rec.contentBytes = Math.round(w * h * 4 * (levels > 1 ? 1.33 : 1));
+        } else {
+          gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+        }
+
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
+        if (!isVideo && (needAlloc || rec.contentSource !== src)) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
+
+        const isFirstForSrc = rec.contentSource !== src;
         rec.contentSource = src;
         rec.contentIsVideo = isVideo;
+        rec.lastVideoUploadMs = now;
         this.videoDirtyScreens.delete(screenId);
+        if (isFirstForSrc) {
+          this.pendingFirstFrameMark = true;
+          markContentStage("texture_upload", screenId);
+        }
       }
+    } else if (rec.contentTex) {
+      gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     }
 
-    return rec.contentTex;
+    return rec.contentTex ?? this.dummyBlackTex;
   }
 
   private syncOcclusionTexture(
@@ -714,8 +861,13 @@ export class WebGL2SceneRenderer {
         },
         wings: [],
         contentTex: null,
+        contentTexW: 0,
+        contentTexH: 0,
+        contentTexLevels: 0,
+        contentBytes: 0,
         contentSource: null,
         contentIsVideo: false,
+        lastVideoUploadMs: 0,
         occTex: null,
         occSignature: "",
         borderBuf: null,
@@ -781,11 +933,13 @@ export class WebGL2SceneRenderer {
     const prog = this.screenProg;
     gl.useProgram(prog);
 
+    const wallNativeMaxDim = Math.max(cols * product.cabinetPx.w, rows * product.cabinetPx.h);
     const contentTex = this.syncScreenContentTexture(
       rec,
       screen.content,
       screen.id,
-      screen.geometry.type === "cylindrical"
+      screen.geometry.type === "cylindrical",
+      wallNativeMaxDim
     );
     const { tex: occTex, hasMask } = this.syncOcclusionTexture(rec, screen.occlusionMasks, photoW, photoH);
     const hasContent = Boolean(screen.content && screen.content.element);
@@ -800,55 +954,55 @@ export class WebGL2SceneRenderer {
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, contentTex);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_contentTex"), 0);
+    gl.uniform1i(this.uLoc(prog, "u_contentTex"), 0);
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, occTex);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_occlusionTex"), 1);
+    gl.uniform1i(this.uLoc(prog, "u_occlusionTex"), 1);
 
-    gl.uniform2f(gl.getUniformLocation(prog, "u_photoSize"), photoW, photoH);
+    gl.uniform2f(this.uLoc(prog, "u_photoSize"), photoW, photoH);
     gl.uniform2f(
-      gl.getUniformLocation(prog, "u_ledPixels"),
+      this.uLoc(prog, "u_ledPixels"),
       Math.max(1, cols * product.cabinetPx.w),
       Math.max(1, rows * product.cabinetPx.h)
     );
-    gl.uniform2f(gl.getUniformLocation(prog, "u_cabinetGrid"), cols, rows);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_hasContent"), hasContent ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_hasOcclusion"), hasMask ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_opacity"), screen.opacity ?? 1.0);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_brightness"), filterVals.brightness);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_contrast"), filterVals.contrast);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_saturate"), filterVals.saturate);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_washoutAlpha"), lightingSim.washoutAlpha);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_boundsMinY"), rec.data.bounds.minY);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_boundsHeight"), Math.max(1, rec.data.bounds.height));
-    gl.uniform1f(gl.getUniformLocation(prog, "u_showCabinetGrid"), screen.showCabinetGrid ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_angleFalloff"), 0.22);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_passType"), passType);
-    gl.uniform1f(gl.getUniformLocation(prog, "u_bloomThreshold"), 0.78);
+    gl.uniform2f(this.uLoc(prog, "u_cabinetGrid"), cols, rows);
+    gl.uniform1f(this.uLoc(prog, "u_hasContent"), hasContent ? 1 : 0);
+    gl.uniform1f(this.uLoc(prog, "u_hasOcclusion"), hasMask ? 1 : 0);
+    gl.uniform1f(this.uLoc(prog, "u_opacity"), screen.opacity ?? 1.0);
+    gl.uniform1f(this.uLoc(prog, "u_brightness"), filterVals.brightness);
+    gl.uniform1f(this.uLoc(prog, "u_contrast"), filterVals.contrast);
+    gl.uniform1f(this.uLoc(prog, "u_saturate"), filterVals.saturate);
+    gl.uniform1f(this.uLoc(prog, "u_washoutAlpha"), lightingSim.washoutAlpha);
+    gl.uniform1f(this.uLoc(prog, "u_boundsMinY"), rec.data.bounds.minY);
+    gl.uniform1f(this.uLoc(prog, "u_boundsHeight"), Math.max(1, rec.data.bounds.height));
+    gl.uniform1f(this.uLoc(prog, "u_showCabinetGrid"), screen.showCabinetGrid ? 1 : 0);
+    gl.uniform1f(this.uLoc(prog, "u_angleFalloff"), 0.22);
+    gl.uniform1f(this.uLoc(prog, "u_passType"), passType);
+    gl.uniform1f(this.uLoc(prog, "u_bloomThreshold"), 0.78);
     gl.uniform1f(
-      gl.getUniformLocation(prog, "u_bloomIntensity"),
+      this.uLoc(prog, "u_bloomIntensity"),
       Math.min(0.24, Math.max(0.08, (product.nits / 3500) * 0.16))
     );
     const uvPhase =
       screen.geometry.type === "cylindrical"
         ? ((((screen.geometry.wrapAngleDeg ?? 0) % 360) + 360) % 360) / 360
         : 0;
-    gl.uniform1f(gl.getUniformLocation(prog, "u_uvPhase"), uvPhase);
+    gl.uniform1f(this.uLoc(prog, "u_uvPhase"), uvPhase);
     gl.uniform1f(
-      gl.getUniformLocation(prog, "u_isCylindrical"),
+      this.uLoc(prog, "u_isCylindrical"),
       screen.geometry.type === "cylindrical" ? 1 : 0
     );
-    gl.uniform1f(gl.getUniformLocation(prog, "u_viewScale"), viewScale);
-    gl.uniform2f(gl.getUniformLocation(prog, "u_panOffset"), panOffset.x, panOffset.y);
-    gl.uniform2f(gl.getUniformLocation(prog, "u_viewport"), viewportW, viewportH);
+    gl.uniform1f(this.uLoc(prog, "u_viewScale"), viewScale);
+    gl.uniform2f(this.uLoc(prog, "u_panOffset"), panOffset.x, panOffset.y);
+    gl.uniform2f(this.uLoc(prog, "u_viewport"), viewportW, viewportH);
 
     for (const w of rec.wings) {
       if (w.indexCount === 0) continue;
       const { R, t, K } = w.wing;
       // GLSL mat3 is column-major [r1, r2, r3]
       gl.uniformMatrix3fv(
-        gl.getUniformLocation(prog, "u_R"),
+        this.uLoc(prog, "u_R"),
         false,
         new Float32Array([
           R.r1.x, R.r1.y, R.r1.z,
@@ -856,12 +1010,12 @@ export class WebGL2SceneRenderer {
           R.r3.x, R.r3.y, R.r3.z,
         ])
       );
-      gl.uniform3f(gl.getUniformLocation(prog, "u_t"), t.x, t.y, t.z);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_fx"), K.fx);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_fy"), K.fy);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_cx"), K.cx);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_cy"), K.cy);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_isScreenSpace"), w.wing.isScreenSpace ? 1 : 0);
+      gl.uniform3f(this.uLoc(prog, "u_t"), t.x, t.y, t.z);
+      gl.uniform1f(this.uLoc(prog, "u_fx"), K.fx);
+      gl.uniform1f(this.uLoc(prog, "u_fy"), K.fy);
+      gl.uniform1f(this.uLoc(prog, "u_cx"), K.cx);
+      gl.uniform1f(this.uLoc(prog, "u_cy"), K.cy);
+      gl.uniform1f(this.uLoc(prog, "u_isScreenSpace"), w.wing.isScreenSpace ? 1 : 0);
 
       gl.bindVertexArray(w.vao);
       gl.drawElements(gl.TRIANGLES, w.indexCount, gl.UNSIGNED_SHORT, 0);
@@ -872,6 +1026,7 @@ export class WebGL2SceneRenderer {
 
   public renderNow(): void {
     if (this.disposed) return;
+    const frameStartMs = typeof performance !== "undefined" ? performance.now() : 0;
     const gl = this.gl;
     const {
       background,
@@ -882,7 +1037,20 @@ export class WebGL2SceneRenderer {
       cssViewportHeight,
       drawBorders = false,
       bloomEnabled = true,
+      immediateRebuild = false,
     } = this.state;
+
+    // Clean GPU records for removed screens
+    const activeIds = new Set(screens.map((s) => s.id));
+    for (const [id, oldRec] of this.screenRecords.entries()) {
+      if (!activeIds.has(id)) {
+        this.deleteWingBuffers(oldRec.wings);
+        if (oldRec.contentTex) gl.deleteTexture(oldRec.contentTex);
+        if (oldRec.occTex) gl.deleteTexture(oldRec.occTex);
+        if (oldRec.borderBuf) gl.deleteBuffer(oldRec.borderBuf);
+        this.screenRecords.delete(id);
+      }
+    }
 
     const canvasW = this.canvas.width;
     const canvasH = this.canvas.height;
@@ -942,9 +1110,10 @@ export class WebGL2SceneRenderer {
       return { screen: s, product, cols, rows, rec };
     });
 
-    // 3. Optional Bloom Pass A & Horizontal Blur into quarter-res FBOs
+    // 3. Optional Bloom Pass A & Horizontal Blur into quarter-res FBOs (skipped when governor >= 1)
+    const effectiveBloom = bloomEnabled && (immediateRebuild || this.qualityLevel === 0);
     const anyLitContent =
-      bloomEnabled && prepared.some((p) => Boolean(p.screen.content && p.screen.content.element));
+      effectiveBloom && prepared.some((p) => Boolean(p.screen.content && p.screen.content.element));
 
     if (anyLitContent) {
       this.ensureBloomFbos(canvasW, canvasH);
@@ -1053,7 +1222,46 @@ export class WebGL2SceneRenderer {
 
     gl.disable(gl.BLEND);
     this.recordRenderTelemetry(prepared, viewScale, panOffset, dprX, canvasW, canvasH, photoW, photoH);
-    this.recordPerfDraw();
+    const frameEndMs = typeof performance !== "undefined" ? performance.now() : 0;
+    const frameDurationMs = frameStartMs > 0 ? Math.max(0.1, frameEndMs - frameStartMs) : 4;
+    if (!immediateRebuild && !this.interactionActive) {
+      this.updateQualityGovernor(frameDurationMs, frameEndMs);
+    }
+    this.recordPerfDraw(frameDurationMs);
+    if (this.pendingFirstFrameMark) {
+      this.pendingFirstFrameMark = false;
+      markContentStage("first_frame");
+    }
+  }
+
+  private updateQualityGovernor(frameMs: number, nowMs: number): void {
+    this.rollingFrameMs = this.rollingFrameMs * 0.85 + frameMs * 0.15;
+    if (this.rollingFrameMs > 20) {
+      this.headroomSinceMs = 0;
+      if (this.qualityLevel < 4) {
+        this.qualityLevel = (this.qualityLevel + 1) as 0 | 1 | 2 | 3 | 4;
+      }
+    } else if (this.rollingFrameMs < 13 && this.qualityLevel > 0) {
+      if (this.headroomSinceMs === 0) {
+        this.headroomSinceMs = nowMs;
+      } else if (nowMs - this.headroomSinceMs >= 3000) {
+        this.qualityLevel = (this.qualityLevel - 1) as 0 | 1 | 2 | 3 | 4;
+        this.headroomSinceMs = nowMs;
+      }
+    } else {
+      this.headroomSinceMs = 0;
+    }
+  }
+
+  public getEstimatedGpuMemoryBytes(): number {
+    let total = this.photoTexBytes;
+    if (this.bloomW > 0 && this.bloomH > 0) {
+      total += this.bloomW * this.bloomH * 4 * 2;
+    }
+    for (const rec of this.screenRecords.values()) {
+      total += rec.contentBytes;
+    }
+    return total;
   }
 
   private recordRenderTelemetry(
@@ -1154,8 +1362,20 @@ export class WebGL2SceneRenderer {
     };
   }
 
-  private recordPerfDraw(): void {
+  private recordPerfDraw(frameMs: number = 0): void {
     if (typeof window !== "undefined") {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      this.drawTimestamps.push(now);
+      while (this.drawTimestamps.length > 0 && now - this.drawTimestamps[0] > 1000) {
+        this.drawTimestamps.shift();
+      }
+      const fps = this.drawTimestamps.length;
+      const renderScale = this.qualityLevel === 2 ? 0.75 : this.qualityLevel >= 3 ? 0.5 : 1.0;
+      const videoFpsCap = this.qualityLevel >= 4 ? 30 : 60;
+      const gpuBytes = this.getEstimatedGpuMemoryBytes();
+      const gpuMemoryMb = Number((gpuBytes / (1024 * 1024)).toFixed(1));
+      const gpuMemoryWarn = gpuBytes > WebGL2SceneRenderer.GPU_MEM_WARN_BYTES;
+
       let activeVideoCount = 0;
       let videoW = 0;
       let videoH = 0;
@@ -1180,6 +1400,14 @@ export class WebGL2SceneRenderer {
       const w = window as unknown as {
         __ledviewPerf?: {
           webglDraws: number;
+          fps: number;
+          frameMs: number;
+          qualityLevel: number;
+          renderScale: number;
+          bloomEnabled: boolean;
+          videoFpsCap: number;
+          gpuMemoryMb: number;
+          gpuMemoryWarn: boolean;
           activeVideoCount: number;
           videoW: number;
           videoH: number;
@@ -1189,6 +1417,14 @@ export class WebGL2SceneRenderer {
       const prevDraws = w.__ledviewPerf?.webglDraws ?? 0;
       w.__ledviewPerf = {
         webglDraws: prevDraws + 1,
+        fps,
+        frameMs: Number(frameMs.toFixed(2)),
+        qualityLevel: this.qualityLevel,
+        renderScale,
+        bloomEnabled: this.qualityLevel === 0 && (this.state.bloomEnabled ?? true),
+        videoFpsCap,
+        gpuMemoryMb,
+        gpuMemoryWarn,
         activeVideoCount,
         videoW,
         videoH,

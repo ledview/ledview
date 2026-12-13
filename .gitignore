@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated handoff / scratch / test media
+/handoff/
+handoff.zip
+/scratch/
+/.test-media/
