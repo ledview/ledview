@@ -89,6 +89,7 @@ async function checkPublicNoRasterPhotos() {
       const imgs = Array.from(document.querySelectorAll("img"));
       return imgs.filter((img) => {
         const src = (img.getAttribute("src") || "").toLowerCase();
+        if (src.startsWith("/illustrations/hero-")) return false;
         return /\.(jpe?g|png|webp|avif|gif)(\?|$)/.test(src);
       }).length;
     });

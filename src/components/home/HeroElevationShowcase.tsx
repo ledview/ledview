@@ -4,7 +4,6 @@ import React, { useRef, useState } from "react";
 import Link from "next/link";
 import type { BuildSheet, LightingEnvironment } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
-import { ArchitecturalHeroSceneSvg } from "./ArchitecturalHeroSceneSvg";
 
 export interface HeroPresetData {
   id: string;
@@ -19,52 +18,27 @@ export interface HeroPresetData {
   summaryText: string;
 }
 
-function SceneThumbSvg({ shape, active }: { shape: ScreenShapeType; active: boolean }) {
-  const accent = active ? "#9A3D1A" : "#8A857C";
-  const stroke = "#16171A";
-  if (shape === "curved") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <path d="M12 13 Q48 24 84 13 L84 36 Q48 45 12 36 Z" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M22 17 Q48 25 74 17 L74 32 Q48 39 22 32 Z" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <path d="M35 20 V35 M48 21 V36 M61 20 V35" stroke={accent} strokeWidth="0.65" opacity="0.7" />
-      </svg>
-    );
-  }
-  if (shape === "cylindrical") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <line x1="12" y1="42" x2="84" y2="42" stroke="#CCC6BA" strokeWidth="0.9" />
-        <ellipse cx="48" cy="11" rx="13" ry="4" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M35 11 V38 A13 4 0 0 0 61 38 V11" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <path d="M35 20 A13 4 0 0 0 61 20 M35 29 A13 4 0 0 0 61 29" stroke={accent} strokeWidth="0.65" fill="none" />
-      </svg>
-    );
-  }
-  if (shape === "l-shape") {
-    return (
-      <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-        <polygon points="16,13 48,8 48,39 16,36" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-        <polygon points="48,8 80,15 80,36 48,39" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-        <path d="M32 11 V38 M64 12 V38" stroke={accent} strokeWidth="0.65" opacity="0.7" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 96 50" className="w-full h-11" aria-hidden="true">
-      <polygon points="14,15 30,9 30,38 14,35" fill="#EAE5DB" stroke={stroke} strokeWidth="1" />
-      <polygon points="30,9 82,14 82,36 30,38" fill="#EFEAE1" stroke={stroke} strokeWidth="1.1" />
-      <polygon points="35,14 70,17 70,30 35,29" fill="#F2D7C6" stroke={accent} strokeWidth="1.1" />
-      <path d="M46 15 V29 M58 16 V30 M35 22 L70 23" stroke={accent} strokeWidth="0.6" opacity="0.7" />
-    </svg>
-  );
-}
-
-const SHORT_TILE_NAMES: Record<string, string> = {
-  facade: "01 Facade",
-  stage: "02 Curved stage",
-  column: "03 Column wrap",
-  corner: "04 90° Corner",
+const HERO_SCENE_ASSETS: Record<string, { src: string; alt: string; tileLabel: string }> = {
+  facade: {
+    src: "/illustrations/hero-facade.jpg",
+    alt: "Architectural facade with 7,680 × 2,880 mm modular LED wall (LV-0101)",
+    tileLabel: "01 Facade",
+  },
+  stage: {
+    src: "/illustrations/hero-stage.jpg",
+    alt: "Curved auditorium stage with 7,500 × 2,500 mm LED backdrop (LV-0204)",
+    tileLabel: "02 Curved stage",
+  },
+  column: {
+    src: "/illustrations/hero-column.jpg",
+    alt: "Atrium cylindrical column wrap Ø 1,592 × 3,000 mm LED display (LV-0302)",
+    tileLabel: "03 Column wrap",
+  },
+  corner: {
+    src: "/illustrations/hero-corner.jpg",
+    alt: "90-degree corner retail fascia 8,640 × 2,880 mm LED display (LV-0401)",
+    tileLabel: "04 90° Corner",
+  },
 };
 
 export function HeroElevationShowcase({
@@ -104,7 +78,7 @@ export function HeroElevationShowcase({
 
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
   if (!preset) return null;
-  const activeSheet = fullSheets[preset.id];
+  const activeAsset = HERO_SCENE_ASSETS[preset.id] ?? HERO_SCENE_ASSETS.facade;
 
   return (
     <section
@@ -115,9 +89,9 @@ export function HeroElevationShowcase({
     >
       {/* Vertical architectural margin hairlines framing the canvas */}
       <div className="relative max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90">
-        {/* Blueprint square grid inside the architectural zone */}
+        {/* Fine architectural square grid fading cleanly */}
         <svg
-          className="pointer-events-none absolute inset-0 w-full h-[76%] opacity-70"
+          className="pointer-events-none absolute inset-0 w-full h-[76%] opacity-55"
           aria-hidden="true"
         >
           <defs>
@@ -128,18 +102,52 @@ export function HeroElevationShowcase({
           <rect width="100%" height="100%" fill="url(#lv-draft-grid)" />
         </svg>
 
-        {/* Hero Architectural Drawing + Floating Bottom-Right Switcher */}
-        <div className="relative px-4 sm:px-8 pt-2 pb-4">
-          <div className="mx-auto max-w-[1080px] aspect-[1160/450] w-full">
-            <ArchitecturalHeroSceneSvg
-              shape={preset.shape}
-              drawingCode={preset.drawingCode}
-              label={preset.label}
-              buildSheet={activeSheet}
+        {/* Hero Architectural Ink-and-Wash Illustration with Realistic Zero-Lag Art Pencil Reveal */}
+        <div className="relative px-3 sm:px-8 pt-1 pb-4">
+          <div
+            key={preset.id}
+            className="relative mx-auto max-w-[1060px] aspect-[16/8.6] w-full overflow-hidden"
+          >
+            {/* GPU-composited directional pencil sweep reveal */}
+            <div className="lv-pencil-reveal w-full h-full">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeAsset.src}
+                alt={activeAsset.alt}
+                fetchPriority="high"
+                decoding="async"
+                data-testid="hero-wall-elevation"
+                className="w-full h-full object-cover object-center mix-blend-multiply select-none pointer-events-none"
+              />
+            </div>
+
+            {/* Subtle drafting horizon hairline that sketches & fades */}
+            <div
+              className="lv-pencil-guide pointer-events-none absolute left-[12%] right-[12%] top-[52%] h-[1px] bg-[#9A3D1A]/40"
+              aria-hidden="true"
             />
+
+            {/* Realistic GPU-composited architectural pencil nib gliding across the drawing */}
+            <div
+              className="lv-pencil-nib pointer-events-none absolute inset-0 flex items-center"
+              aria-hidden="true"
+            >
+              <svg width="34" height="34" viewBox="0 0 36 36" fill="none" className="drop-shadow-sm">
+                <path
+                  d="M7 29L10.5 20.5L26.5 4.5C27.6 3.4 29.4 3.4 30.5 4.5L31.5 5.5C32.6 6.6 32.6 8.4 31.5 9.5L15.5 25.5L7 29Z"
+                  fill="#F5F2EC"
+                  stroke="#16171A"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <path d="M23.5 7.5L28.5 12.5" stroke="#9A3D1A" strokeWidth="1.5" />
+                <path d="M7 29L10.2 27.6L8.4 25.8L7 29Z" fill="#16171A" />
+              </svg>
+            </div>
           </div>
 
-          <div className="mt-1 lg:-mt-16 relative z-10 flex flex-col items-start lg:items-end gap-2">
+          {/* Floating Bottom-Right Monospace Spec Pill + 4-Tile Scene Switcher */}
+          <div className="mt-2 lg:-mt-14 relative z-10 flex flex-col items-start lg:items-end gap-2">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#DEDAD0] bg-[#FFFFFF]/95 text-[12px] spec-num text-[#16171A] shadow-[0_2px_10px_rgba(22,23,26,0.04)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#9A3D1A] shrink-0" aria-hidden="true" />
               <span>{preset.summaryText}</span>
@@ -152,13 +160,15 @@ export function HeroElevationShowcase({
             >
               {presets.map((item) => {
                 const active = item.id === preset.id;
+                const thumb = HERO_SCENE_ASSETS[item.id] ?? HERO_SCENE_ASSETS.facade;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     data-testid={`hero-preset-${item.id}`}
                     onClick={() => {
-                      void ensureFullSheets().then(() => setPresetId(item.id));
+                      void ensureFullSheets();
+                      setPresetId(item.id);
                     }}
                     className={`relative text-left rounded-[8px] p-1.5 transition-colors duration-150 cursor-pointer bg-[#FFFFFF] sm:w-[122px] shadow-[0_2px_10px_rgba(22,23,26,0.04)] ${
                       active
@@ -166,8 +176,15 @@ export function HeroElevationShowcase({
                         : "border border-[#DEDAD0] hover:border-[#4A4E55]"
                     }`}
                   >
-                    <div className="relative rounded-[5px] bg-[#F5F2EC] overflow-hidden">
-                      <SceneThumbSvg shape={item.shape} active={active} />
+                    <div className="relative rounded-[5px] bg-[#F5F2EC] overflow-hidden aspect-[16/9]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={thumb.src}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-center mix-blend-multiply"
+                      />
                       {active && (
                         <span
                           className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#9A3D1A]"
@@ -176,7 +193,7 @@ export function HeroElevationShowcase({
                       )}
                     </div>
                     <span className="block mt-1 px-0.5 text-[11.5px] font-medium text-[#16171A] truncate">
-                      {SHORT_TILE_NAMES[item.id] ?? item.label}
+                      {thumb.tileLabel}
                     </span>
                   </button>
                 );
