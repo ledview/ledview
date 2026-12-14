@@ -444,18 +444,14 @@ export class WebGL2SceneRenderer {
       }
     }
 
-    // Register requestVideoFrameCallback (or rAF fallback) for each playing video
+    // Register rAF frame-poller (checking currentTime) + play/canplay/seeked listeners for each video
     for (const [vid, tag] of activeVideos.entries()) {
       if (this.trackedVideos.has(vid)) continue;
       let cancelled = false;
-      let vfcId: number | null = null;
-      let rafFallbackId: number | null = null;
-      const vidWithRvfc = vid as HTMLVideoElement & {
-        requestVideoFrameCallback?: (cb: () => void) => number;
-        cancelVideoFrameCallback?: (id: number) => void;
-      };
+      let rafId: number | null = null;
+      let lastTime = -1;
 
-      const onFrame = () => {
+      const pushFrame = () => {
         if (cancelled || this.disposed) return;
         if (tag === "__bg__") {
           this.photoVideoDirty = true;
@@ -463,24 +459,28 @@ export class WebGL2SceneRenderer {
           this.videoDirtyScreens.add(tag);
         }
         this.markDirty();
-        scheduleNext();
       };
 
-      const scheduleNext = () => {
+      const tick = () => {
         if (cancelled || this.disposed) return;
-        if (typeof vidWithRvfc.requestVideoFrameCallback === "function") {
-          vfcId = vidWithRvfc.requestVideoFrameCallback(onFrame);
-        } else if (typeof requestAnimationFrame !== "undefined") {
-          rafFallbackId = requestAnimationFrame(onFrame);
+        if (vid.readyState >= 2 && vid.currentTime !== lastTime) {
+          lastTime = vid.currentTime;
+          pushFrame();
+        }
+        if (typeof requestAnimationFrame !== "undefined") {
+          rafId = requestAnimationFrame(tick);
         }
       };
 
-      const onPlayOrCanPlay = () => {
+      const onEvent = () => {
         if (cancelled || this.disposed) return;
-        onFrame();
+        lastTime = vid.currentTime;
+        pushFrame();
       };
-      vid.addEventListener("play", onPlayOrCanPlay);
-      vid.addEventListener("canplay", onPlayOrCanPlay);
+
+      vid.addEventListener("play", onEvent);
+      vid.addEventListener("canplay", onEvent);
+      vid.addEventListener("seeked", onEvent);
       if (vid.paused) {
         vid.muted = true;
         void vid.play().catch(() => {
@@ -488,17 +488,17 @@ export class WebGL2SceneRenderer {
         });
       }
 
-      scheduleNext();
+      if (typeof requestAnimationFrame !== "undefined") {
+        rafId = requestAnimationFrame(tick);
+      }
       this.trackedVideos.set(vid, {
         cancel: () => {
           cancelled = true;
-          vid.removeEventListener("play", onPlayOrCanPlay);
-          vid.removeEventListener("canplay", onPlayOrCanPlay);
-          if (vfcId !== null && typeof vidWithRvfc.cancelVideoFrameCallback === "function") {
-            vidWithRvfc.cancelVideoFrameCallback(vfcId);
-          }
-          if (rafFallbackId !== null && typeof cancelAnimationFrame !== "undefined") {
-            cancelAnimationFrame(rafFallbackId);
+          vid.removeEventListener("play", onEvent);
+          vid.removeEventListener("canplay", onEvent);
+          vid.removeEventListener("seeked", onEvent);
+          if (rafId !== null && typeof cancelAnimationFrame !== "undefined") {
+            cancelAnimationFrame(rafId);
           }
         },
       });
@@ -577,10 +577,7 @@ export class WebGL2SceneRenderer {
     maxWallDim: number
   ): { uploadSrc: TexImageSource; w: number; h: number } {
     const longSide = Math.max(srcW, srcH);
-    if (longSide <= maxWallDim) {
-      return { uploadSrc: video, w: srcW, h: srcH };
-    }
-    const scale = maxWallDim / longSide;
+    const scale = longSide > maxWallDim ? maxWallDim / longSide : 1;
     const w = Math.max(2, Math.round(srcW * scale));
     const h = Math.max(2, Math.round(srcH * scale));
     if (!rec.videoDownscaleCanvas) {
