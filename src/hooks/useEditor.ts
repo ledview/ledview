@@ -92,14 +92,25 @@ async function loadMediaAsset(
       const video = document.createElement("video");
       video.src = objectUrl;
       video.crossOrigin = "anonymous";
+      video.preload = "auto";
       video.muted = true;
       video.loop = true;
       video.autoplay = true;
       video.playsInline = true;
+      video.setAttribute("muted", "");
       video.setAttribute("playsinline", "");
       video.setAttribute("webkit-playsinline", "");
+      video.setAttribute("aria-hidden", "true");
+      video.style.cssText =
+        "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+      if (typeof document !== "undefined" && document.body) {
+        document.body.appendChild(video);
+      }
 
-      video.onloadedmetadata = () => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
         const width = video.videoWidth || 1920;
         const height = video.videoHeight || 1080;
         video
@@ -120,7 +131,15 @@ async function loadMediaAsset(
         });
       };
 
+      video.onloadeddata = finish;
+      video.onloadedmetadata = () => {
+        if (video.readyState >= 2) finish();
+      };
+
       video.onerror = () => {
+        if (settled) return;
+        settled = true;
+        video.remove();
         URL.revokeObjectURL(objectUrl);
         void deleteMediaBlob(id);
         reject(new Error("Failed to load video file."));
@@ -195,6 +214,7 @@ function cleanUpMediaAsset(asset: MediaAsset | null) {
     video.pause();
     video.removeAttribute("src");
     video.load();
+    video.remove();
   }
   if (asset.previewBitmap) {
     try {

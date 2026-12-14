@@ -475,10 +475,25 @@ export class WebGL2SceneRenderer {
         }
       };
 
+      const onPlayOrCanPlay = () => {
+        if (cancelled || this.disposed) return;
+        onFrame();
+      };
+      vid.addEventListener("play", onPlayOrCanPlay);
+      vid.addEventListener("canplay", onPlayOrCanPlay);
+      if (vid.paused) {
+        vid.muted = true;
+        void vid.play().catch(() => {
+          // Ignore autoplay restrictions
+        });
+      }
+
       scheduleNext();
       this.trackedVideos.set(vid, {
         cancel: () => {
           cancelled = true;
+          vid.removeEventListener("play", onPlayOrCanPlay);
+          vid.removeEventListener("canplay", onPlayOrCanPlay);
           if (vfcId !== null && typeof vidWithRvfc.cancelVideoFrameCallback === "function") {
             vidWithRvfc.cancelVideoFrameCallback(vfcId);
           }
