@@ -326,7 +326,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   }, [useWebGL2, photo, contained]);
 
   useEffect(() => {
+    const clearInteraction = () => rendererRef.current?.setInteractionActive(false);
+    window.addEventListener("pointerup", clearInteraction);
+    window.addEventListener("blur", clearInteraction);
     return () => {
+      window.removeEventListener("pointerup", clearInteraction);
+      window.removeEventListener("blur", clearInteraction);
       rendererRef.current?.dispose();
       rendererRef.current = null;
     };
@@ -936,8 +941,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             onWheel={handleWheel}
             onMouseDown={handleStageDeselect}
             onTouchStart={handleStageDeselect}
-            onDragStart={() => {
-              rendererRef.current?.setInteractionActive(true);
+            onDragStart={(e) => {
+              if (e.target === e.target.getStage()) {
+                rendererRef.current?.setInteractionActive(true);
+              }
             }}
             onDragMove={(e) => {
               if (useWebGL2 && e.target === e.target.getStage()) {

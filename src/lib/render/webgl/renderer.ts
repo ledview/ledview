@@ -41,6 +41,7 @@ interface ScreenGpuRecord {
   contentSource: TexImageSource | null;
   contentIsVideo: boolean;
   lastVideoUploadMs: number;
+  lastVideoTime?: number;
   videoDownscaleCanvas?: OffscreenCanvas | HTMLCanvasElement;
   occTex: WebGLTexture | null;
   occSignature: string;
@@ -378,7 +379,23 @@ export class WebGL2SceneRenderer {
     return loc;
   }
 
+  private interactionTimer: ReturnType<typeof setTimeout> | null = null;
+
   public setInteractionActive(active: boolean): void {
+    if (this.interactionTimer) {
+      clearTimeout(this.interactionTimer);
+      this.interactionTimer = null;
+    }
+    if (active) {
+      this.interactionTimer = setTimeout(() => {
+        this.interactionTimer = null;
+        if (this.interactionActive && !this.disposed) {
+          this.interactionActive = false;
+          this.markAllVideosDirty();
+          this.markDirty();
+        }
+      }, 400);
+    }
     if (this.interactionActive === active) return;
     this.interactionActive = active;
     if (!active) {
@@ -582,9 +599,9 @@ export class WebGL2SceneRenderer {
     const h = Math.max(2, Math.round(srcH * scale));
     if (!rec.videoDownscaleCanvas) {
       rec.videoDownscaleCanvas =
-        typeof OffscreenCanvas !== "undefined"
-          ? new OffscreenCanvas(w, h)
-          : Object.assign(document.createElement("canvas"), { width: w, height: h });
+        typeof document !== "undefined"
+          ? Object.assign(document.createElement("canvas"), { width: w, height: h })
+          : new OffscreenCanvas(w, h);
     }
     if (rec.videoDownscaleCanvas.width !== w || rec.videoDownscaleCanvas.height !== h) {
       rec.videoDownscaleCanvas.width = w;
@@ -633,7 +650,13 @@ export class WebGL2SceneRenderer {
     }
 
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const dirtyVideo = isVideo && (this.videoDirtyScreens.has(screenId) || rec.contentSource !== src);
+    const videoFrameChanged =
+      isVideo &&
+      src instanceof HTMLVideoElement &&
+      src.readyState >= 2 &&
+      rec.lastVideoTime !== src.currentTime;
+    const dirtyVideo =
+      isVideo && (this.videoDirtyScreens.has(screenId) || rec.contentSource !== src || videoFrameChanged);
     const fpsThrottled = isVideo && this.qualityLevel >= 4 && now - rec.lastVideoUploadMs < 33 && rec.contentTex !== null;
     const needsUpload = (rec.contentSource !== src || rec.contentIsVideo !== isVideo || dirtyVideo) && !fpsThrottled;
 
@@ -657,30 +680,52 @@ export class WebGL2SceneRenderer {
           rec.contentTexH !== h ||
           rec.contentTexLevels !== levels;
 
-        if (needAlloc) {
-          if (rec.contentTex) gl.deleteTexture(rec.contentTex);
-          rec.contentTex = gl.createTexture()!;
-          gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-          gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isVideo ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          if (this.anisoExt) {
-            gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
+        if (isVideo) {
+          if (!rec.contentTex) {
+            rec.contentTex = gl.createTexture()!;
+            gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          } else {
+            gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
           }
           rec.contentTexW = w;
           rec.contentTexH = h;
-          rec.contentTexLevels = levels;
-          rec.contentBytes = Math.round(w * h * 4 * (levels > 1 ? 1.33 : 1));
+          rec.contentTexLevels = 1;
+          rec.contentBytes = w * h * 4;
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
+          if (src instanceof HTMLVideoElement) {
+            rec.lastVideoTime = src.currentTime;
+          }
         } else {
-          gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
-        }
+          if (needAlloc) {
+            if (rec.contentTex) gl.deleteTexture(rec.contentTex);
+            rec.contentTex = gl.createTexture()!;
+            gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+            gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            if (this.anisoExt) {
+              gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, this.maxAniso);
+            }
+            rec.contentTexW = w;
+            rec.contentTexH = h;
+            rec.contentTexLevels = levels;
+            rec.contentBytes = Math.round(w * h * 4 * (levels > 1 ? 1.33 : 1));
+          } else {
+            gl.bindTexture(gl.TEXTURE_2D, rec.contentTex);
+          }
 
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
-        if (!isVideo && (needAlloc || rec.contentSource !== src)) {
-          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
+          if (needAlloc || rec.contentSource !== src) {
+            gl.generateMipmap(gl.TEXTURE_2D);
+          }
         }
 
         const isFirstForSrc = rec.contentSource !== src;
