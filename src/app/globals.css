@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 @import "../styles/tokens.css";
+@import "../styles/lv-motion.css";
 
 @custom-variant dark (&:is(.dark *, .editor-theme *));
 
@@ -38,9 +39,13 @@
     @apply border-border;
   }
 
-  html {
-    font-family: var(--font-sans);
-  }
+html {
+  font-family: var(--font-sans);
+}
+
+section[id] {
+  scroll-margin-top: 96px;
+}
 
   body {
     font-family: var(--font-sans);

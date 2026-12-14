@@ -25,6 +25,13 @@ import {
   deserializeScreenConfig,
 } from "@/lib/project/projectStorage";
 import {
+  deleteSavedProject,
+  listSavedProjects,
+  putSavedProject,
+  renameSavedProject,
+  type SavedProjectRecord,
+} from "@/lib/storage/projectHistoryStore";
+import {
   createDefaultCorners,
   translateCorners,
   createQuadGeometry,
@@ -1081,16 +1088,57 @@ export function useEditor() {
     [background, screens]
   );
 
-  // Local Project Save & Load Engine (.ledview JSON + localStorage)
+  // Local Project Save & Load Engine (.ledview JSON + localStorage + IndexedDB History)
   const [hasAutosavedProject, setHasAutosavedProject] = useState<boolean>(false);
+  const [projectHistory, setProjectHistory] = useState<SavedProjectRecord[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string>(() => `proj-${Date.now()}`);
+  const activeProjectIdRef = useRef<string>(activeProjectId);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
 
-  // Check on mount if an autosaved scene exists
+  const refreshProjectHistory = useCallback(async () => {
+    const rows = await listSavedProjects();
+    startTransition(() => {
+      setProjectHistory(rows);
+    });
+  }, []);
+
+  // Check on mount if an autosaved scene or history exists
   useEffect(() => {
     const existing = loadProjectFromLocalStorage();
     if (existing && existing.screens && existing.screens.length > 0) {
       setHasAutosavedProject(true);
     }
+    void refreshProjectHistory();
+  }, [refreshProjectHistory]);
+
+  const makeHistorySummary = useCallback((bg: MediaAsset | null, scs: LedScreenConfig[]) => {
+    const first = scs[0];
+    const dims = first?.physicalSpec
+      ? `${first.physicalSpec.widthMm.toLocaleString("en-US")}×${first.physicalSpec.heightMm.toLocaleString("en-US")} mm`
+      : null;
+    const countLabel = `${scs.length} screen${scs.length === 1 ? "" : "s"}`;
+    const parts = [countLabel];
+    if (dims) parts.push(dims);
+    if (bg) parts.push("Photo");
+    else parts.push("Plan");
+    return parts.join(" · ");
   }, []);
+
+  const deriveProjectTitle = useCallback(
+    (bg: MediaAsset | null, scs: LedScreenConfig[], existingTitle?: string) => {
+      if (existingTitle && existingTitle !== "Autosaved Scene") return existingTitle;
+      if (bg?.name) {
+        return bg.name.replace(/\.[^.]+$/, "").slice(0, 48);
+      }
+      if (scs[0]?.physicalSpec) {
+        const w = (scs[0].physicalSpec.widthMm / 1000).toFixed(1);
+        const h = (scs[0].physicalSpec.heightMm / 1000).toFixed(1);
+        return `LED Wall ${w}×${h} m`;
+      }
+      return "Untitled LED Project";
+    },
+    []
+  );
 
   // Debounced autosave (1.5s) off critical frames via requestIdleCallback with metadataOnly
   useEffect(() => {
@@ -1098,14 +1146,28 @@ export function useEditor() {
     let idleHandle: number | null = null;
     const runAutosave = async () => {
       try {
-        const doc = await buildProjectDocument(background, screens, "Autosaved Scene", {
+        const existingRecord = projectHistory.find((p) => p.id === activeProjectIdRef.current);
+        const title = deriveProjectTitle(background, screens, existingRecord?.name);
+        const doc = await buildProjectDocument(background, screens, title, {
           metadataOnly: true,
         });
         saveProjectToLocalStorage(doc);
+        const now = Date.now();
+        await putSavedProject({
+          id: activeProjectIdRef.current,
+          name: title,
+          updatedAt: now,
+          screenCount: screens.length,
+          summary: makeHistorySummary(background, screens),
+          hasPhoto: Boolean(background),
+          document: doc,
+        });
         markContentStage("autosave");
         startTransition(() => {
           setHasAutosavedProject(true);
+          setLastSavedAt(now);
         });
+        void refreshProjectHistory();
       } catch {
         // Safe ignore
       }
@@ -1128,7 +1190,7 @@ export function useEditor() {
         (window as unknown as { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(idleHandle);
       }
     };
-  }, [background, screens]);
+  }, [background, screens, projectHistory, deriveProjectTitle, makeHistorySummary, refreshProjectHistory]);
 
   // Save current project to file and localStorage
   const saveProjectToFile = useCallback(
@@ -1220,6 +1282,57 @@ export function useEditor() {
     if (!doc) return false;
     return await loadProjectFromDoc(doc);
   }, [loadProjectFromDoc]);
+
+  const loadProjectFromHistory = useCallback(
+    async (record: SavedProjectRecord): Promise<boolean> => {
+      activeProjectIdRef.current = record.id;
+      setActiveProjectId(record.id);
+      const ok = await loadProjectFromDoc(record.document);
+      if (ok) setLastSavedAt(record.updatedAt);
+      return ok;
+    },
+    [loadProjectFromDoc]
+  );
+
+  const deleteHistoryProject = useCallback(
+    async (id: string): Promise<boolean> => {
+      const ok = await deleteSavedProject(id);
+      if (ok) {
+        if (activeProjectIdRef.current === id) {
+          const nextId = `proj-${Date.now()}`;
+          activeProjectIdRef.current = nextId;
+          setActiveProjectId(nextId);
+        }
+        await refreshProjectHistory();
+      }
+      return ok;
+    },
+    [refreshProjectHistory]
+  );
+
+  const renameHistoryProject = useCallback(
+    async (id: string, name: string): Promise<boolean> => {
+      const ok = await renameSavedProject(id, name);
+      if (ok) await refreshProjectHistory();
+      return ok;
+    },
+    [refreshProjectHistory]
+  );
+
+  const startNewProject = useCallback(() => {
+    if (backgroundRef.current) cleanUpMediaAsset(backgroundRef.current);
+    screensRef.current.forEach((s) => {
+      if (s.content) cleanUpMediaAsset(s.content);
+    });
+    setBackground(null);
+    setIsPlanMode(false);
+    setScreens([]);
+    setSelectedId(null);
+    const nextId = `proj-${Date.now()}`;
+    activeProjectIdRef.current = nextId;
+    setActiveProjectId(nextId);
+    setLastSavedAt(null);
+  }, [setScreens]);
 
   const selectedScreen = screens.find((s) => s.id === selectedId) || null;
 
@@ -1317,6 +1430,13 @@ export function useEditor() {
     loadProjectFromFile,
     loadAutosavedProject,
     hasAutosavedProject,
+    projectHistory,
+    activeProjectId,
+    lastSavedAt,
+    loadProjectFromHistory,
+    deleteHistoryProject,
+    renameHistoryProject,
+    startNewProject,
     undo,
     redo,
     canUndo: historyCounts.past > 0,

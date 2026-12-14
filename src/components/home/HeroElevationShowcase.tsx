@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { BuildSheet, LightingEnvironment } from "@/lib/hardware/build";
 import type { ScreenShapeType } from "@/types/editor";
@@ -55,6 +55,16 @@ export function HeroElevationShowcase({
   const [fullSheets, setFullSheets] = useState<Record<string, BuildSheet>>({});
   const loadingPromiseRef = useRef<Promise<Record<string, BuildSheet>> | null>(null);
 
+  useEffect(() => {
+    const onSelectDrawing = (event: Event) => {
+      const code = (event as CustomEvent<string>).detail;
+      const match = presets.find((p) => p.drawingCode === code);
+      if (match) setPresetId(match.id);
+    };
+    window.addEventListener("ledview:select-drawing", onSelectDrawing);
+    return () => window.removeEventListener("ledview:select-drawing", onSelectDrawing);
+  }, [presets]);
+
   const ensureFullSheets = async (): Promise<Record<string, BuildSheet>> => {
     if (Object.keys(fullSheets).length === presets.length) return fullSheets;
     if (!loadingPromiseRef.current) {
@@ -93,7 +103,7 @@ export function HeroElevationShowcase({
       {/* Vertical architectural margin hairlines framing the canvas */}
       <div className="relative max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90">
         {/* 1. Spread Editorial Headline + Subcopy + CTAs FIRST so visitors read from the beginning */}
-        <div className="relative px-4 sm:px-8 pt-6 pb-5 sm:pt-7 sm:pb-6 border-b border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_512px] gap-5 lg:gap-10 items-end">
+        <div className="relative px-4 sm:px-8 pt-8 pb-6 sm:pt-9 sm:pb-6 border-b border-[#DEDAD0] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_512px] gap-5 lg:gap-10 items-end">
           <h1 className="lv-reveal font-serif text-[clamp(2.25rem,3.6vw,3.35rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#16171A]">
             Show the wall they’ll approve.
             <br className="hidden sm:inline" />{" "}
@@ -110,13 +120,14 @@ export function HeroElevationShowcase({
                 href="/editor"
                 prefetch={false}
                 data-testid="hero-open-editor"
-                className="min-h-[42px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center hover:opacity-90 transition-opacity"
+                className="lv-btn min-h-[42px] px-5 py-2.5 rounded-[6px] bg-[#16171A] text-[#F5F2EC] text-[14px] font-medium inline-flex items-center gap-1.5 hover:opacity-90"
               >
-                Open the editor →
+                <span>Start with a site photo</span>
+                <span className="lv-arrow" aria-hidden="true">→</span>
               </Link>
               <a
                 href="#how-it-works"
-                className="text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-[#16171A]"
+                className="lv-link-u text-[14px] font-medium text-[#4A4E55] hover:text-[#16171A]"
               >
                 See how it calculates
               </a>
@@ -128,7 +139,7 @@ export function HeroElevationShowcase({
         <div className="relative pt-1 pb-4">
           <div
             key={preset.id}
-            className="relative w-full aspect-[16/8.6] overflow-hidden"
+            className="relative w-full aspect-[16/8.6] lg:aspect-auto lg:h-[470px] overflow-hidden"
           >
             <div className="lv-pencil-reveal w-full h-full">
               {renderSketchScene(preset.id, "w-full h-full", "hero-wall-elevation")}

@@ -306,8 +306,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     }
   }, [canvasDpr, contained, viewTransform, screens, selectedId]);
 
-  // Initialize / dispose WebGL2 renderer instance when WebGL canvas mounts
-  useEffect(() => {
+  // Initialize / dispose WebGL2 renderer instance synchronously before painting
+  useLayoutEffect(() => {
     if (!useWebGL2 || !photo || !contained) {
       rendererRef.current?.dispose();
       rendererRef.current = null;

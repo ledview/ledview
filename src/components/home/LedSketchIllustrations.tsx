@@ -383,7 +383,7 @@ function Dim({
   if (ang < -90) ang += 180;
   const mid = pts ? pts[Math.floor(pts.length / 2)] : ([mx, my] as Pt2);
   return (
-    <g stroke={INK} strokeWidth="1" fill="none">
+    <g stroke={INK} strokeWidth="1.15" fill="none">
       <path d={pts ? "M" + pts.map((p) => p.join(" ")).join("L") : `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} />
       <path d={tk(a) + tk(b)} />
       <text
@@ -394,6 +394,7 @@ function Dim({
         transform={v || pts ? undefined : `rotate(${ang} ${mx} ${my})`}
         fontFamily={MONO}
         fontSize="13"
+        fontWeight="500"
         fill={INK}
         stroke={PAPER}
         strokeWidth="6"

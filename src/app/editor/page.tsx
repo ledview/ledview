@@ -8,11 +8,13 @@ import { LeftSidebar } from "@/components/editor/LeftSidebar";
 import { ControlsPanel } from "@/components/editor/ControlsPanel";
 import { ExportButton } from "@/components/editor/ExportButton";
 import { AccountButton } from "@/components/editor/AccountButton";
+import { HistoryDrawer } from "@/components/editor/HistoryDrawer";
 import { StepGuideBar, type EditorWorkflowStep } from "@/components/editor/StepGuideBar";
 import {
   ArrowLeft,
   Save,
   FolderOpen,
+  History,
   RotateCcw,
   Undo2,
   Redo2,
@@ -83,6 +85,13 @@ export default function EditorPage() {
     loadProjectFromFile,
     loadAutosavedProject,
     hasAutosavedProject,
+    projectHistory,
+    activeProjectId,
+    lastSavedAt,
+    loadProjectFromHistory,
+    deleteHistoryProject,
+    renameHistoryProject,
+    startNewProject,
     undo,
     redo,
     canUndo,
@@ -113,6 +122,7 @@ export default function EditorPage() {
   }, [screens.length]);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showDemoModal, setShowDemoModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showPerfHud, setShowPerfHud] = useState(false);
   const [perfHudSnapshot, setPerfHudSnapshot] = useState<{
     qualityLevel: number;
@@ -365,20 +375,9 @@ export default function EditorPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowDemoModal(true)}
-            className="hidden sm:flex min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] items-center gap-1.5"
-            title="Watch 90-second walkthrough"
-          >
-            <PlayCircle className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
-            <span className="hidden xl:inline">90s Demo</span>
-            <span className="xl:hidden">Demo</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowHelpModal(true)}
             className="min-h-[40px] min-w-[40px] rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[var(--text-2)] hover:text-[var(--text)] flex items-center justify-center"
-            title="Keyboard shortcuts (?)"
+            title="Keyboard shortcuts & demo (?)"
             aria-label="Keyboard shortcuts (?)"
           >
             <HelpCircle className="size-4" strokeWidth={1.5} />
@@ -411,6 +410,22 @@ export default function EditorPage() {
 
           <button
             type="button"
+            data-testid="history-btn"
+            onClick={() => setShowHistoryModal(true)}
+            className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            title="View previous saved projects"
+          >
+            <History className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+            <span>History</span>
+            {projectHistory.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--panel)] border border-[var(--edge)] text-[11px] spec-num text-[var(--text-2)]">
+                {projectHistory.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => projectFileInputRef.current?.click()}
             className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] flex items-center gap-1.5 transition-colors duration-150"
             title="Open an existing .ledview project file"
@@ -424,10 +439,15 @@ export default function EditorPage() {
             disabled={!background && screens.length === 0}
             onClick={() => saveProjectToFile()}
             className="min-h-[40px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] disabled:opacity-40 flex items-center gap-1.5 transition-colors duration-150"
-            title="Save scene to .ledview file & browser storage"
+            title={lastSavedAt ? "Autosaved in browser · Click to download .ledview backup" : "Save scene to .ledview file & browser storage"}
           >
             <Save className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
             <span>Save</span>
+            {lastSavedAt && (
+              <span className="hidden xl:inline text-[11px] text-[var(--ok)] font-normal">
+                · Saved
+              </span>
+            )}
           </button>
 
           <div className="h-4 w-px bg-[var(--edge)] mx-0.5" />
@@ -597,6 +617,18 @@ export default function EditorPage() {
         </div>
       )}
 
+      {/* Saved Project History Modal */}
+      <HistoryDrawer
+        open={showHistoryModal}
+        onClose={() => setShowHistoryModal(false)}
+        projects={projectHistory}
+        activeProjectId={activeProjectId}
+        onOpenProject={loadProjectFromHistory}
+        onDeleteProject={deleteHistoryProject}
+        onRenameProject={renameHistoryProject}
+        onNewProject={startNewProject}
+      />
+
       {/* Keyboard Shortcuts (?) Modal */}
       {showHelpModal && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -627,6 +659,19 @@ export default function EditorPage() {
                   <span className="text-[var(--text-2)]">{desc}</span>
                 </div>
               ))}
+            </div>
+            <div className="pt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHelpModal(false);
+                  setShowDemoModal(true);
+                }}
+                className="min-h-[38px] px-3 rounded-[6px] bg-[var(--raised)] hover:opacity-90 border border-[var(--edge)] text-[13px] font-medium text-[var(--text)] inline-flex items-center gap-1.5"
+              >
+                <PlayCircle className="size-4 text-[var(--accent)]" strokeWidth={1.5} />
+                <span>Watch 90s walkthrough</span>
+              </button>
             </div>
           </div>
         </div>

@@ -1,0 +1,200 @@
+/* LedView motion kit — imported once in src/app/globals.css.
+   Rules: one easing, three durations (150 / 350 / 600ms), transform + opacity + clip-path only,
+   every scroll effect plays once. */
+
+:root {
+  --lv-ease: cubic-bezier(0.22, 1, 0.36, 1); /* entrances, settles */
+  --lv-ease-ui: cubic-bezier(0.2, 0, 0, 1); /* hover / press */
+}
+
+/* 1 ─ Scroll reveal. Content is visible in SSR / no-JS; JS only hides what is below the fold. */
+[data-lv] {
+  transition:
+    opacity 0.6s var(--lv-ease),
+    transform 0.6s var(--lv-ease),
+    clip-path 0.7s var(--lv-ease);
+  transition-delay: calc(var(--d, 0) * 80ms);
+}
+[data-lv="rise"][data-state="hidden"] {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+[data-lv="clip"][data-state="hidden"] {
+  opacity: 0.78;
+  clip-path: inset(0 100% 0 0);
+}
+[data-lv="clip"][data-state="in"] {
+  clip-path: inset(0 0 0 0);
+}
+[data-lv="rule"] {
+  transform-origin: left center;
+}
+[data-lv="rule"][data-state="hidden"] {
+  transform: scaleX(0);
+}
+
+/* 2 ─ Scroll progress hairline (see <ScrollProgress />) */
+.lv-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 70;
+  background: #c2410c;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+/* 3 ─ Buttons: 150ms press + arrow nudge */
+.lv-btn {
+  transition:
+    transform 150ms var(--lv-ease-ui),
+    background-color 150ms var(--lv-ease-ui),
+    color 150ms var(--lv-ease-ui),
+    opacity 150ms var(--lv-ease-ui);
+}
+.lv-btn:active {
+  transform: scale(0.98);
+}
+.lv-btn .lv-arrow {
+  display: inline-block;
+  transition: transform 250ms var(--lv-ease);
+}
+.lv-btn:hover .lv-arrow {
+  transform: translate3d(3px, 0, 0);
+}
+
+/* 4 ─ Text links: underline draws in from the left via GPU scaleX */
+.lv-link-u {
+  position: relative;
+  display: inline-block;
+  text-decoration: none;
+  padding-bottom: 2px;
+}
+.lv-link-u::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 350ms var(--lv-ease);
+}
+.lv-link-u:hover::after,
+.lv-link-u:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* 5 ─ Table rows / list rows (pricing, spec tables, drawings list) */
+.lv-row {
+  transition: background-color 150ms var(--lv-ease-ui);
+}
+.lv-row:hover {
+  background-color: rgba(22, 24, 27, 0.025);
+}
+.lv-row .lv-arrow {
+  display: inline-block;
+  opacity: 0;
+  transform: translate3d(-4px, 0, 0);
+  transition:
+    opacity 150ms var(--lv-ease-ui),
+    transform 250ms var(--lv-ease);
+}
+.lv-row:hover .lv-arrow {
+  opacity: 1;
+  transform: none;
+}
+
+/* 6 ─ Tabular numbers (use with <CountUp />) */
+.lv-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7 ─ FAQ accordion (grid-rows trick, no measured heights) */
+.lv-acc-item {
+  border-top: 1px solid #dedad0;
+}
+.lv-acc-item:last-child {
+  border-bottom: 1px solid #dedad0;
+}
+.lv-acc-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.lv-acc {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 350ms var(--lv-ease),
+    opacity 250ms var(--lv-ease);
+}
+.lv-acc[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.lv-acc > div {
+  overflow: hidden;
+}
+.lv-plus {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: #9a3d1a;
+}
+.lv-plus::before,
+.lv-plus::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: currentColor;
+  transition: transform 350ms var(--lv-ease);
+}
+.lv-plus::after {
+  transform: rotate(90deg);
+}
+.lv-acc-btn[aria-expanded="true"] .lv-plus::after {
+  transform: rotate(0deg);
+}
+
+/* Focus */
+.lv-btn:focus-visible,
+.lv-link-u:focus-visible,
+.lv-acc-btn:focus-visible {
+  outline: 2px solid var(--accent, #c2410c);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-lv],
+  .lv-btn,
+  .lv-btn .lv-arrow,
+  .lv-link-u::after,
+  .lv-row,
+  .lv-row .lv-arrow,
+  .lv-acc,
+  .lv-plus::before,
+  .lv-plus::after {
+    transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+  }
+}

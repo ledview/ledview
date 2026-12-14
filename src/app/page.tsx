@@ -1,14 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { WaitlistForm } from "@/components/home/WaitlistForm";
-import { SiteHeader } from "@/components/home/SiteHeader";
+import { LedViewShell } from "@/components/home/LedViewShell";
+import { Accordion, CountUp, Reveal, ScrollProgress } from "@/components/home/LvMotion";
 import { HeroElevationShowcase, type HeroPresetData } from "@/components/home/HeroElevationShowcase";
 import { WallElevationSvg } from "@/components/drawings/WallElevationSvg";
 import {
   LazyDocumentPreviewSlot,
   LazyHowItWorksStepSvg,
   LazyInteractiveWallSlot,
-  LazyShapeDiagramSvg,
 } from "@/components/home/LazyBelowFoldShowcases";
 import { computeBuild } from "@/lib/hardware/build";
 import { DEFAULT_CATALOG } from "@/lib/hardware/catalog";
@@ -88,79 +88,78 @@ export const metadata: Metadata = {
     "Place an LED screen on your customer's photo or start a clean engineering elevation. Get cabinet counts, circuits, data ports, and a shareable proposal.",
 };
 
-const QUOTE_SHEET_ROWS: [string, string, string][] = [
-  [
-    "Buildable size",
-    "7,680 × 2,880 mm (vs 7,500 × 2,900 mm requested)",
-    "Rounded strictly to whole physical cabinets.",
-  ],
-  [
-    "Cabinet count",
-    "8 cols × 3 rows = 24 cabinets",
-    "Plus configurable spare stock (e.g., +2 spares = 26).",
-  ],
-  [
-    "Native resolution",
-    "1,920 × 720 px (1.38 MP)",
-    "Shows content scaling note relative to standard 1080p.",
-  ],
-  [
-    "Power load",
-    "Max 15.36 kW · Typical 5.38 kW",
-    "Shows breaker circuits and 3-phase R / Y / B load split.",
-  ],
-  [
-    "Structure weight",
-    "612 kg net · 673 kg with 10% frame",
-    "Alerts when exceeding facade or hanging limit.",
-  ],
-  [
-    "Controller & data",
-    "1 controller · 3 active CAT6 ports",
-    "Computed directly from pixels and port limit.",
-  ],
-  [
-    "Viewing distance",
-    "4.0 m minimum · 8.0–12.0 m comfortable",
-    "Helps customer choose the right pitch for the room.",
-  ],
-  [
-    "Brightness check",
-    "5,000 nits vs Outdoor Shade (4,000–5,000 nits)",
-    "Warns if an indoor cabinet is placed in sunlit site.",
-  ],
-];
-
-const MODEL_CARDS = [
+const QUOTE_SHEET_ROWS: { field: string; example: React.ReactNode; note: string }[] = [
   {
-    shape: "flat" as const,
-    name: "Flat wall",
-    query: "flat_wall",
-    desc: "Rectangular facades, lobby walls, and stage backdrops snapped cleanly to cabinet pitch.",
+    field: "Buildable size",
+    example: (
+      <>
+        <CountUp value={7680} /> × <CountUp value={2880} /> mm (vs 7,500 × 2,900 mm requested)
+      </>
+    ),
+    note: "Rounded strictly to whole physical cabinets.",
   },
   {
-    shape: "curved" as const,
-    name: "Curved wall",
-    query: "curved_stage",
-    desc: "Concave or convex faceted arcs with mechanical lock angle checks and radius limits.",
+    field: "Cabinet count",
+    example: (
+      <>
+        8 cols × 3 rows = <CountUp value={24} /> cabinets
+      </>
+    ),
+    note: "Plus configurable spare stock (e.g., +2 spares = 26).",
   },
   {
-    shape: "cylindrical" as const,
-    name: "Round column",
-    query: "column_wrap",
-    desc: "Cylindrical wrap calculated from column diameter, circumference, and rigid vs flex modules.",
+    field: "Native resolution",
+    example: (
+      <>
+        <CountUp value={1920} /> × <CountUp value={720} /> px (<CountUp value={1.38} decimals={2} /> MP)
+      </>
+    ),
+    note: "Shows content scaling note relative to standard 1080p.",
   },
   {
-    shape: "l-shape" as const,
-    name: "Corner (90°)",
-    query: "corner_90",
-    desc: "Two connected fascia walls meeting on an exterior or corridor right-angle spine.",
+    field: "Power load",
+    example: (
+      <>
+        Max <CountUp value={15.36} decimals={2} /> kW · Typical <CountUp value={5.38} decimals={2} /> kW
+      </>
+    ),
+    note: "Shows breaker circuits and 3-phase R / Y / B load split.",
   },
   {
-    shape: "custom" as const,
-    name: "Custom shape",
-    query: "custom_poly",
-    desc: "Multi-point polygon cutouts tailored around architectural arches, stairs, or openings.",
+    field: "Structure weight",
+    example: (
+      <>
+        <CountUp value={612} /> kg net · <CountUp value={673} /> kg with 10% frame
+      </>
+    ),
+    note: "Alerts when exceeding facade or hanging limit.",
+  },
+  {
+    field: "Controller & data",
+    example: (
+      <>
+        <CountUp value={1} /> controller · <CountUp value={3} /> active CAT6 ports
+      </>
+    ),
+    note: "Computed directly from pixels and port limit.",
+  },
+  {
+    field: "Viewing distance",
+    example: (
+      <>
+        <CountUp value={4.0} decimals={1} /> m minimum · 8.0–12.0 m comfortable
+      </>
+    ),
+    note: "Helps customer choose the right pitch for the room.",
+  },
+  {
+    field: "Brightness check",
+    example: (
+      <>
+        <CountUp value={5000} /> nits vs Outdoor Shade (4,000–5,000 nits)
+      </>
+    ),
+    note: "Warns if an indoor cabinet is placed in sunlit site.",
   },
 ];
 
@@ -199,11 +198,11 @@ const BELOW_FOLD_BLOCK_STYLE = {
 export default function LandingPage() {
   const { presets: heroPresets, initialBuildSheet } = buildHeroConfig();
   return (
-    <div className="min-h-screen bg-[#F5F2EC] text-[#16171A] font-sans text-[17px] leading-[1.55]">
-      {/* 1. Morphing Realevate × CoMinVi Navigation */}
-      <SiteHeader />
-
-      <main>
+    <>
+      <ScrollProgress />
+      <LedViewShell editorHref="/editor">
+      <div className="min-h-screen bg-[#F5F2EC] text-[#16171A] font-sans text-[17px] leading-[1.55]">
+        <main>
         {/* 2. Unslopped Full-Bleed Architectural Hero + Interactive Scene Switcher */}
         <HeroElevationShowcase
           presets={heroPresets}
@@ -218,59 +217,19 @@ export default function LandingPage() {
           }
         />
 
-        {/* 3. Three problems dealers run into — Sticky 40/60 Architectural Ledger (zero boxy cards) */}
-        <section className="border-b border-[#DEDAD0]">
-          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-2">
-              <span className="block text-[12px] spec-num text-[#9A3D1A]">01 / THE BOTTLENECK</span>
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
-                Three things that cost you the order
-              </h2>
-            </div>
-
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 divide-y divide-[#DEDAD0] border-y border-[#DEDAD0]">
-              {[
-                {
-                  num: "01",
-                  title: "Waiting days for a concept mockup",
-                  desc: "Customers decide faster when they can inspect a clear placement and specification first. Build the mockup and quote sheet on your laptop in a couple of minutes.",
-                },
-                {
-                  num: "02",
-                  title: "Quoting a size you cannot actually assemble",
-                  desc: "Hand-drawn boxes ignore physical cabinet dimensions. LedView rounds straight to buildable columns and rows, flags locked arc angles, and keeps Indicative geometry labeled clearly.",
-                },
-                {
-                  num: "03",
-                  title: "Power and port surprises after sign-off",
-                  desc: "Every placement updates breaker circuits, 3-phase balance, data port chains, heat load, and total weight live as you edit size or pitch.",
-                },
-              ].map((item) => (
-                <article key={item.num} className="py-6 grid grid-cols-1 sm:grid-cols-[56px_minmax(0,1fr)] gap-2 sm:gap-4 items-baseline">
-                  <span className="text-[13px] spec-num text-[#9A3D1A]">{item.num}</span>
-                  <div className="space-y-1.5">
-                    <h3 className="text-[18px] font-semibold text-[#16171A]">{item.title}</h3>
-                    <p className="text-[15px] text-[#4A4E55] leading-[1.55]">{item.desc}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 4. How it works — Hairline-divided 3-column architectural workflow */}
+        {/* 1. How it works — Hairline-divided 3-column architectural workflow */}
         <section id="how-it-works" className="border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#DEDAD0]">
               <div className="space-y-1.5">
-                <span className="block text-[12px] spec-num text-[#9A3D1A]">02 / WORKFLOW</span>
-                <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+                <Reveal as="span" className="block text-[12px] spec-num text-[#9A3D1A]">01 / WORKFLOW</Reveal>
+                <Reveal as="h2" delay={1} className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                   How it works
-                </h2>
+                </Reveal>
               </div>
-              <p className="text-[15px] text-[#4A4E55] max-w-md">
+              <Reveal delay={2} className="text-[15px] text-[#4A4E55] max-w-md" as="p">
                 From your customer’s site photo—or from a blank elevation drawing—to a buildable quote in three steps.
-              </p>
+              </Reveal>
             </div>
 
             <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DEDAD0] border-b border-[#DEDAD0]">
@@ -290,11 +249,11 @@ export default function LandingPage() {
                   title: "3. Check the numbers and share",
                   desc: "Pick any cabinet product to verify whole-cabinet fit, circuits, ports, PDF proposal, and a view-only client approval link.",
                 },
-              ].map((s) => (
+              ].map((s, i) => (
                 <div key={s.step} className="py-6 md:px-6 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-4">
-                  <div className="bg-[#F5F2EC]/60 border border-[#DEDAD0] p-3">
+                  <Reveal variant="clip" delay={i} className="bg-[#F5F2EC]/60 border border-[#DEDAD0] p-3">
                     <LazyHowItWorksStepSvg step={s.step} />
-                  </div>
+                  </Reveal>
                   <div className="space-y-1.5">
                     <h3 className="text-[17px] font-semibold text-[#16171A]">{s.title}</h3>
                     <p className="text-[15px] text-[#4A4E55]">{s.desc}</p>
@@ -305,58 +264,17 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 5. What you can model — Hairline specimen strip */}
-        <section className="border-b border-[#DEDAD0]">
-          <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8">
-              <div className="space-y-1.5">
-                <span className="block text-[12px] spec-num text-[#9A3D1A]">03 / GEOMETRIES</span>
-                <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
-                  What you can model
-                </h2>
-              </div>
-              <p className="text-[15px] text-[#4A4E55] max-w-md">
-                Five LED installation geometries drawn with exact cabinet counts, corner seams, and arc depth constraints.
-              </p>
-            </div>
-
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-[#DEDAD0] border border-[#DEDAD0] bg-[#FFFFFF]">
-              {MODEL_CARDS.map((card) => (
-                <div key={card.shape} className="flex flex-col justify-between">
-                  <div>
-                    <div className="p-2.5 border-b border-[#DEDAD0] bg-[#F5F2EC]/70">
-                      <LazyShapeDiagramSvg shape={card.shape} />
-                    </div>
-                    <div className="p-4 space-y-1.5">
-                      <h3 className="text-[16px] font-semibold text-[#16171A]">{card.name}</h3>
-                      <p className="text-[13px] text-[#4A4E55] leading-snug">{card.desc}</p>
-                    </div>
-                  </div>
-                  <div className="px-4 pb-4">
-                    <Link
-                      href={`/editor?model=${card.query}`}
-                      prefetch={false}
-                      className="text-[13px] font-medium text-[#9A3D1A] underline underline-offset-4 hover:opacity-80"
-                    >
-                      Model {card.name.toLowerCase()} →
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 6. Try the numbers — Interactive wall calculator + live elevation drawing */}
-        <section className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
+        {/* 2. Try the numbers — Interactive wall calculator + live elevation drawing */}
+        <section id="calculator" className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
+            <div className="max-w-2xl mb-8 space-y-1.5">
+              <Reveal as="span" className="block text-[12px] spec-num text-[#9A3D1A]">02 / CALCULATOR</Reveal>
+              <Reveal as="h2" delay={1} className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 Try the numbers
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
+              </Reveal>
+              <Reveal as="p" delay={2} className="text-[16px] text-[#4A4E55]">
                 Enter width, height, and product pitch below. Watch the elevation drawing, power circuits, and data port chains update together.
-              </p>
+              </Reveal>
             </div>
 
             <div style={BELOW_FOLD_BLOCK_STYLE}>
@@ -365,110 +283,46 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 7. What your customer receives (Document & share portal SVG previews) */}
+        {/* 3. What your customer receives + collapsible sample quote sheet */}
         <section id="what-you-get" className="py-12 sm:py-16 border-b border-[#DEDAD0]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-8">
+            <div className="max-w-2xl space-y-1.5">
+              <Reveal as="span" className="block text-[12px] spec-num text-[#9A3D1A]">03 / DELIVERABLE</Reveal>
+              <Reveal as="h2" delay={1} className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 What your customer receives
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
+              </Reveal>
+              <Reveal as="p" delay={2} className="text-[16px] text-[#4A4E55]">
                 A view-only share link for desktop or phone and a printable proposal PDF. Internal cost rates stay excluded unless you export the Dealer quote template.
-              </p>
+              </Reveal>
             </div>
 
             <div style={BELOW_FOLD_BLOCK_STYLE}>
               <LazyDocumentPreviewSlot />
             </div>
-          </div>
-        </section>
 
-        {/* 8. What is on every quote sheet */}
-        <section className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A] mb-2">
-                What is on every quote sheet
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
-                Every field is computed directly from physical cabinet dimensions, power draw, and port limits—plus clear Indicative geometry labels when estimating curved or corner perspectives.
-              </p>
-            </div>
-
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#F5F2EC]">
-              <table className="w-full text-left border-collapse text-[15px]">
+            <details className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#FFFFFF] group">
+              <summary className="px-4 py-3.5 bg-[#F5F2EC] flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
+                <span className="text-[15px] font-semibold text-[#16171A]">
+                  What is computed on every quote sheet
+                </span>
+                <span className="text-[13px] font-medium text-[#9A3D1A]">
+                  Inspect 8 buildable fields ▾
+                </span>
+              </summary>
+              <table className="w-full text-left border-collapse text-[15px] border-t border-[#DEDAD0]">
                 <thead>
-                  <tr className="border-b border-[#DEDAD0] bg-[#FFFFFF]">
+                  <tr className="border-b border-[#DEDAD0] bg-[#FAF8F4]">
                     <th className="py-3 px-4 font-semibold text-[#16171A] w-48">Field</th>
                     <th className="py-3 px-4 font-semibold text-[#16171A]">Example value</th>
                     <th className="py-3 px-4 font-semibold text-[#16171A]">Why it prevents surprises</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#DEDAD0]">
-                  {QUOTE_SHEET_ROWS.map(([field, example, note]) => (
-                    <tr key={field} className="bg-[#FFFFFF]/80">
-                      <td className="py-3 px-4 font-medium text-[#16171A]">{field}</td>
-                      <td className="py-3 px-4 spec-num text-[#16171A]">{example}</td>
-                      <td className="py-3 px-4 text-[#4A4E55]">{note}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* 9. Your numbers, not ours + Catalog data table */}
-        <section className="py-12 sm:py-16 border-b border-[#DEDAD0]">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-8">
-            <div className="max-w-3xl space-y-4">
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
-                Your numbers, not ours
-              </h2>
-              <p className="text-[16px] text-[#4A4E55]">
-                Included presets cover typical indoor, outdoor, transparent glass, and flexible modules and are clearly marked <strong className="font-semibold text-[#16171A]">Typical</strong> so you never mistake starter data for a manufacturer datasheet. Paste or edit your own supplier SKUs once—cabinet dimensions, pixel counts, nits, max watts, kg per cabinet, and cost per m² stay saved locally in your browser.
-              </p>
-            </div>
-
-            <details className="overflow-x-auto border border-[#DEDAD0] rounded-[6px] bg-[#FFFFFF] group">
-              <summary className="px-4 py-3.5 bg-[#F5F2EC] flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
-                <h3 className="text-[15px] font-semibold text-[#16171A]">
-                  Your product data — Starter presets included
-                </h3>
-                <span className="text-[13px] font-medium text-[#9A3D1A]">
-                  Inspect 7 starter presets (Typical) ▾
-                </span>
-              </summary>
-              <table className="w-full text-left border-collapse text-[14px] border-t border-[#DEDAD0]">
-                <thead>
-                  <tr className="border-b border-[#DEDAD0] bg-[#FAF8F4] text-[#4A4E55]">
-                    <th className="py-2.5 px-4 font-semibold">Product</th>
-                    <th className="py-2.5 px-4 font-semibold">Cabinet (mm)</th>
-                    <th className="py-2.5 px-4 font-semibold">Pitch</th>
-                    <th className="py-2.5 px-4 font-semibold">Brightness</th>
-                    <th className="py-2.5 px-4 font-semibold">Max W</th>
-                    <th className="py-2.5 px-4 font-semibold">kg/cab</th>
-                    <th className="py-2.5 px-4 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DEDAD0]">
-                  {DEFAULT_CATALOG.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-2.5 px-4 font-medium text-[#16171A]">{p.name}</td>
-                      <td className="py-2.5 px-4 spec-num text-[#16171A]">
-                        {p.cabinetMm.w} × {p.cabinetMm.h}
-                      </td>
-                      <td className="py-2.5 px-4 spec-num text-[#16171A]">{p.pitchMm} mm</td>
-                      <td className="py-2.5 px-4 spec-num text-[#16171A]">
-                        {p.nits.toLocaleString("en-US")} nits
-                      </td>
-                      <td className="py-2.5 px-4 spec-num text-[#16171A]">{p.maxWattsPerCabinet} W</td>
-                      <td className="py-2.5 px-4 spec-num text-[#16171A]">{p.kgPerCabinet} kg</td>
-                      <td className="py-2.5 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded-[4px] bg-[#F5F2EC] border border-[#DEDAD0] text-[12px] font-medium text-[#9A3D1A]">
-                          Typical
-                        </span>
-                      </td>
+                  {QUOTE_SHEET_ROWS.map((row) => (
+                    <tr key={row.field} className="lv-row bg-[#FFFFFF]/80">
+                      <td className="py-3 px-4 font-medium text-[#16171A]">{row.field}</td>
+                      <td className="py-3 px-4 spec-num text-[#16171A]">{row.example}</td>
+                      <td className="py-3 px-4 text-[#4A4E55]">{row.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -477,16 +331,14 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 10. Pricing + Waitlist */}
+        {/* 4. Pricing + Waitlist */}
         <section id="pricing" className="py-12 sm:py-16 border-b border-[#DEDAD0] bg-[#FFFFFF]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-4">
-              <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#9A3D1A]">
-                Pricing
-              </p>
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+              <Reveal as="span" className="block text-[12px] spec-num text-[#9A3D1A]">04 / PRICING</Reveal>
+              <Reveal as="h2" delay={1} className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 Free while in beta
-              </h2>
+              </Reveal>
               <p className="text-[16px] text-[#4A4E55]">
                 Every tool—flat, curved, round column, corner walls, no-photo elevation planning, quote calculator, PDF export, DXF/SVG elevation, and client share links—is available right now at no charge.
               </p>
@@ -529,59 +381,47 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 11. FAQ — Sticky Editorial Split */}
+        {/* 5. FAQ — Sticky Editorial Split */}
         <section id="faq" className="border-b border-[#DEDAD0]">
           <div className="max-w-[1260px] mx-auto border-x border-[#E2DDD3]/90 px-4 sm:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-2">
-              <span className="block text-[12px] spec-num text-[#9A3D1A]">07 / QUESTIONS</span>
-              <h2 className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
+              <Reveal as="span" className="block text-[12px] spec-num text-[#9A3D1A]">05 / QUESTIONS</Reveal>
+              <Reveal as="h2" delay={1} className="font-serif text-[clamp(1.85rem,2.6vw,2.35rem)] font-normal tracking-[-0.015em] leading-[1.15] text-[#16171A]">
                 Frequently asked questions
-              </h2>
+              </Reveal>
             </div>
-            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 divide-y divide-[#DEDAD0] border-y border-[#DEDAD0]">
+            <div style={BELOW_FOLD_BLOCK_STYLE} className="lg:col-span-7 text-[17px] font-semibold text-[#16171A]">
               {FAQ_ITEMS.map((item) => (
-                <details key={item.q} className="group py-5">
-                  <summary className="list-none flex items-center justify-between gap-4 cursor-pointer font-semibold text-[17px] text-[#16171A]">
-                    <span>{item.q}</span>
-                    <span className="text-[#9A3D1A] text-[20px] leading-none group-open:rotate-45 transition-transform">
-                      +
-                    </span>
-                  </summary>
-                  <p className="mt-3 text-[15px] text-[#4A4E55] leading-[1.55]">{item.a}</p>
-                </details>
+                <Accordion key={item.q} q={item.q}>
+                  <p className="pb-5 text-[15px] font-normal text-[#4A4E55] leading-[1.55]">{item.a}</p>
+                </Accordion>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 12. Closing CTA */}
+        {/* 6. Closing CTA */}
         <section className="py-14 sm:py-20 bg-[#16171A] text-[#F5F2EC]">
           <div className="max-w-[900px] mx-auto px-4 sm:px-6 text-center space-y-5">
-            <h2 className="font-serif text-[clamp(2rem,3vw,2.75rem)] font-normal tracking-[-0.02em] leading-[1.12]">
+            <Reveal as="h2" className="font-serif text-[clamp(2rem,3vw,2.75rem)] font-normal tracking-[-0.02em] leading-[1.12]">
               Make your next mockup one you can build.
-            </h2>
-            <p className="text-[17px] text-[#DEDAD0] max-w-xl mx-auto">
+            </Reveal>
+            <Reveal as="p" delay={1} className="text-[17px] text-[#DEDAD0] max-w-xl mx-auto">
               Upload your customer’s site photo or start from a clean elevation drawing, snap to exact cabinet matrices, and hand your client a share link they can approve on any phone.
-            </p>
+            </Reveal>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
                 href="/editor"
                 prefetch={false}
-                className="min-h-[44px] px-6 py-2.5 rounded-[6px] bg-[#F5F2EC] text-[#16171A] text-[15px] font-medium inline-flex items-center hover:opacity-90"
+                className="lv-btn min-h-[44px] px-6 py-2.5 rounded-[6px] bg-[#F5F2EC] text-[#16171A] text-[15px] font-medium inline-flex items-center gap-1.5 hover:opacity-90"
               >
-                Open the editor
-              </Link>
-              <Link
-                href="/editor?mode=plan"
-                prefetch={false}
-                className="min-h-[44px] px-6 py-2.5 rounded-[6px] border border-[#DEDAD0] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:bg-white/10"
-              >
-                Start without a photo
+                <span>Open the editor</span>
+                <span className="lv-arrow" aria-hidden="true">→</span>
               </Link>
               <Link
                 href="/share/demo"
                 prefetch={false}
-                className="min-h-[44px] px-6 py-2.5 rounded-[6px] border border-[#DEDAD0] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:bg-white/10"
+                className="lv-btn min-h-[44px] px-6 py-2.5 rounded-[6px] border border-[#DEDAD0] text-[#F5F2EC] text-[15px] font-medium inline-flex items-center hover:bg-white/10"
               >
                 Open demo share view
               </Link>
@@ -595,19 +435,21 @@ export default function LandingPage() {
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
           <span>LedView — Built for LED display dealers and integrators.</span>
           <div className="flex items-center gap-6">
-            <Link href="/terms" className="hover:text-[#16171A]">
+            <Link href="/terms" className="lv-link-u hover:text-[#16171A]">
               Terms
             </Link>
-            <Link href="/privacy" className="hover:text-[#16171A]">
+            <Link href="/privacy" className="lv-link-u hover:text-[#16171A]">
               Privacy
             </Link>
-            <Link href="/contact" className="hover:text-[#16171A]">
+            <Link href="/contact" className="lv-link-u hover:text-[#16171A]">
               Contact
             </Link>
             <span>Build on a laptop. Customers can open shared links on any phone.</span>
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </LedViewShell>
+    </>
   );
 }
