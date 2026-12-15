@@ -349,13 +349,13 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     };
   };
 
-  // 2. Safe corner handle drag boundary constraint (Cannot leave photo by more than 10%)
+  // 2. Safe corner handle drag boundary constraint (Matches guardGeometryInPhoto [0, photoW] x [0, photoH] so release never jumps)
   const handleCornerDragBound = (pos: Konva.Vector2d): Konva.Vector2d => {
     if (!viewTransform) {
-      return clampHandleToPhotoMargin(pos, photoWidth, photoHeight, 0.1);
+      return clampHandleToPhotoMargin(pos, photoWidth, photoHeight, 0);
     }
     const photoPt = stageToPhotoPx(pos, viewTransform);
-    const clampedPhoto = clampHandleToPhotoMargin(photoPt, photoWidth, photoHeight, 0.1);
+    const clampedPhoto = clampHandleToPhotoMargin(photoPt, photoWidth, photoHeight, 0);
     return photoToStagePx(clampedPhoto, viewTransform);
   };
 
@@ -397,7 +397,7 @@ export const LedScreen: React.FC<LedScreenProps> = ({
         onRotate?.(angleDelta);
       }
     } else if (transformMode === "scale") {
-      const scaleDelta = 1 + (dy / -200);
+      const scaleDelta = Math.max(0.25, Math.min(3.0, 1 + (dx - dy) / 200));
       if (Math.abs(scaleDelta - 1) > 0.01) {
         onScale?.(scaleDelta);
       }
@@ -444,7 +444,19 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     if (denom < 1e-4) return null;
     const curX = draggedPt.x - anchor.x;
     const curY = draggedPt.y - anchor.y;
-    const s = Math.max(0.15, Math.min(4.0, (curX * origX + curY * origY) / denom));
+    let s = Math.max(0.15, Math.min(4.0, (curX * origX + curY * origY) / denom));
+    // Clamp s so all 4 scaled corners stay inside [0, photoWidth] x [0, photoHeight] without shifting anchor
+    if (photoWidth > 0 && photoHeight > 0) {
+      for (const p of [base.topLeft, base.topRight, base.bottomRight, base.bottomLeft]) {
+        const vx = p.x - anchor.x;
+        const vy = p.y - anchor.y;
+        if (vx > 0) s = Math.min(s, (photoWidth - anchor.x) / vx);
+        if (vx < 0) s = Math.min(s, -anchor.x / vx);
+        if (vy > 0) s = Math.min(s, (photoHeight - anchor.y) / vy);
+        if (vy < 0) s = Math.min(s, -anchor.y / vy);
+      }
+      s = Math.max(0.15, s);
+    }
     const scalePt = (p: Point): Point => ({
       x: Math.round(anchor.x + (p.x - anchor.x) * s),
       y: Math.round(anchor.y + (p.y - anchor.y) * s),

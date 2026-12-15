@@ -662,7 +662,7 @@ export function useEditor() {
           if (s.id !== id) return s;
           const bg = backgroundRef.current;
           const boundedPoint = bg
-            ? clampHandleToPhotoMargin(point, bg.width, bg.height, 0.1)
+            ? clampHandleToPhotoMargin(point, bg.width, bg.height, 0)
             : point;
 
           if (s.geometry.type === "l-shape") {
