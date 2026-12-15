@@ -635,12 +635,21 @@ export function useEditor() {
         if (s.geometry.type === "l-shape") {
           return s;
         }
+        let nextGeom: typeof s.geometry = {
+          ...s.geometry,
+          corners,
+        };
+        const bg = backgroundRef.current;
+        if (bg) {
+          const guarded = guardGeometryInPhoto(nextGeom, bg.width, bg.height);
+          nextGeom = guarded.geometry as typeof s.geometry;
+          if (guarded.adjusted) {
+            setNotice({ message: "Screen kept inside the photo frame.", canUndo: true });
+          }
+        }
         return {
           ...s,
-          geometry: {
-            ...s.geometry,
-            corners,
-          },
+          geometry: nextGeom,
         };
       })
     );

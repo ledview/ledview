@@ -44,6 +44,7 @@ interface CanvasEditorProps {
   selectedId: string | null;
   onSelectId: (id: string | null) => void;
   onCornerChange: (id: string, cornerKey: AnyCornerKey, point: Point) => void;
+  onCornersChange?: (id: string, corners: import("@/types/editor").CornerPoints) => void;
   onMoveScreen: (id: string, dx: number, dy: number) => void;
   onRotateScreen?: (id: string, deltaAngle: number) => void;
   onScaleScreen?: (id: string, factor: number) => void;
@@ -75,6 +76,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   selectedId,
   onSelectId,
   onCornerChange,
+  onCornersChange,
   onMoveScreen,
   onRotateScreen,
   onScaleScreen,
@@ -1010,6 +1012,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   isSelected={selectedId === screen.id}
                   onSelect={() => onSelectId(screen.id)}
                   onCornerChange={(key, point) => onCornerChange(screen.id, key, point)}
+                  onCornersChange={onCornersChange ? (corners) => onCornersChange(screen.id, corners) : undefined}
                   onMove={(dx, dy) => onMoveScreen(screen.id, dx, dy)}
                   onRotate={(delta) => onRotateScreen?.(screen.id, delta)}
                   onScale={(factor) => onScaleScreen?.(screen.id, factor)}

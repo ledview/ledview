@@ -69,6 +69,7 @@ export default function EditorPage() {
     addCustomPoint,
     removeCustomPoint,
     applyCustomPreset,
+    updateScreenCorners,
     updateSingleCorner,
     moveScreen,
     updateScreen,
@@ -527,6 +528,7 @@ export default function EditorPage() {
           selectedId={selectedId}
           onSelectId={setSelectedId}
           onCornerChange={updateSingleCorner}
+          onCornersChange={updateScreenCorners}
           onMoveScreen={moveScreen}
           onRotateScreen={rotateScreen}
           onScaleScreen={scaleScreen}

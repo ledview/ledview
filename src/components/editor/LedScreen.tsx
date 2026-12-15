@@ -39,6 +39,7 @@ interface LedScreenProps {
   isSelected: boolean;
   onSelect: () => void;
   onCornerChange: (cornerKey: AnyCornerKey, point: Point) => void;
+  onCornersChange?: (corners: CornerPoints) => void;
   onMove: (dx: number, dy: number) => void;
   onRotate?: (deltaAngle: number) => void;
   onScale?: (factor: number) => void;
@@ -73,6 +74,7 @@ export const LedScreen: React.FC<LedScreenProps> = ({
   isSelected,
   onSelect,
   onCornerChange,
+  onCornersChange,
   onMove,
   onRotate,
   onScale,
@@ -420,11 +422,55 @@ export const LedScreen: React.FC<LedScreenProps> = ({
     onCornerDragStart?.(key, pt);
   };
 
+  const computeScaledCornersFromHandle = (
+    key: AnyCornerKey,
+    draggedPt: Point
+  ): CornerPoints | null => {
+    if (geometry.type === "l-shape" || geometry.type === "custom") return null;
+    if (key !== "topLeft" && key !== "topRight" && key !== "bottomRight" && key !== "bottomLeft") {
+      return null;
+    }
+    const oppositeMap = {
+      topLeft: "bottomRight",
+      topRight: "bottomLeft",
+      bottomRight: "topLeft",
+      bottomLeft: "topRight",
+    } as const;
+    const base = getScreenCorners(geometry);
+    const anchor = base[oppositeMap[key]];
+    const origX = base[key].x - anchor.x;
+    const origY = base[key].y - anchor.y;
+    const denom = origX * origX + origY * origY;
+    if (denom < 1e-4) return null;
+    const curX = draggedPt.x - anchor.x;
+    const curY = draggedPt.y - anchor.y;
+    const s = Math.max(0.15, Math.min(4.0, (curX * origX + curY * origY) / denom));
+    const scalePt = (p: Point): Point => ({
+      x: Math.round(anchor.x + (p.x - anchor.x) * s),
+      y: Math.round(anchor.y + (p.y - anchor.y) * s),
+    });
+    return {
+      topLeft: scalePt(base.topLeft),
+      topRight: scalePt(base.topRight),
+      bottomRight: scalePt(base.bottomRight),
+      bottomLeft: scalePt(base.bottomLeft),
+    };
+  };
+
   // Corner drag moved
   const handleCornerDragMove = (key: AnyCornerKey, e: Konva.KonvaEventObject<DragEvent>) => {
     e.cancelBubble = true;
-    updateVisualsFromHandles();
     const pt = { x: Math.round(e.target.x()), y: Math.round(e.target.y()) };
+    if (transformMode === "scale") {
+      const scaled = computeScaledCornersFromHandle(key, pt);
+      if (scaled) {
+        (["topLeft", "topRight", "bottomRight", "bottomLeft"] as const).forEach((k) => {
+          const node = handleRefs.current[k];
+          if (node) node.position(scaled[k]);
+        });
+      }
+    }
+    updateVisualsFromHandles();
     onCornerDragMove?.(key, pt);
   };
 
@@ -437,10 +483,32 @@ export const LedScreen: React.FC<LedScreenProps> = ({
 
     const finalX = Math.round(e.target.x());
     const finalY = Math.round(e.target.y());
+    const pt = { x: finalX, y: finalY };
 
-    onCornerChange(key, { x: finalX, y: finalY });
+    if (transformMode === "scale" && onCornersChange) {
+      const scaled = computeScaledCornersFromHandle(key, pt);
+      if (scaled) {
+        onCornersChange(scaled);
+      } else {
+        onCornerChange(key, pt);
+      }
+    } else {
+      onCornerChange(key, pt);
+    }
+
     onLiveGeometryEnd?.();
     onCornerDragEnd?.();
+
+    // Snap handles back to authoritative state on next frame if a non-convex/out-of-bounds drag was rejected
+    requestAnimationFrame(() => {
+      activeHandles.forEach(({ key: hKey, pt: hPt, offset }) => {
+        const handleNode = handleRefs.current[hKey];
+        if (handleNode) handleNode.position(hPt);
+        const badgeNode = badgeRefs.current[hKey];
+        if (badgeNode) badgeNode.position({ x: hPt.x + offset.x, y: hPt.y + offset.y });
+      });
+      groupRef.current?.getLayer()?.batchDraw();
+    });
   };
 
   const brightnessVal = config.brightness ?? 100;
